@@ -1,4 +1,5 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
+import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 
 export interface OfficialSkinDefinition {
@@ -21,7 +22,7 @@ export interface OfficialSkinDefinition {
 
 /**
  * Official skin registry.
- * To ship Classic or new model-generated official skins, add an entry with either
+ * To ship new model-generated official skins, add an entry with either
  * `builtin` (imported package) or `baseURL` (static folder under `public/skins/`).
  */
 export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
@@ -42,11 +43,15 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
   {
     id: 'classic',
     name: 'Classic',
-    tagline: 'Original Cytoid sprite look (slot ready)',
-    description: 'Reserved slot for the Classic Cytoid skin ported to schema v2. Drop a Classic `.cytoidskin` package in the importer to preview immediately, or register its JSON here when ready.',
+    tagline: 'Original Cytoid sprite look, rebuilt as schema v2 vectors',
+    description: 'Cytoid’s original Classic note designs ported to schema v2 from the C# renderers, Unity prefabs, and sprite geometry: white sprite rings, theme:400 fills, dashed drag lines, and Classic-styled judgement labels.',
     author: 'Cytoid Team',
-    badge: 'Coming soon',
-    tags: ['Classic', 'Planned'],
-    status: 'coming-soon',
+    badge: 'Classic',
+    tags: ['Classic', 'Vector', 'Schema v2'],
+    status: 'available',
+    builtin: {
+      document: classicSkin,
+      compiled: classicDesigns,
+    },
   },
 ]

@@ -1,14 +1,21 @@
 import type { NoteKind, Skin } from '../src'
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
-import { animationDrawDepths, diagnoseSkin, MAX_DRAW_DEPTH, parseSkin, validateSkin } from '../src'
+import { animationDrawDepths, diagnoseSkin, MAX_DRAW_DEPTH, NOTE_KINDS, parseSkin, validateSkin } from '../src'
 
 let flatCache: unknown
+let classicCache: unknown
 
 /** The shipped Flat document, read once per run. */
 async function flatDocument(): Promise<unknown> {
   flatCache ??= JSON.parse(await readFile(new URL('../../skin-flat/src/flat.skin.json', import.meta.url), 'utf8'))
   return flatCache
+}
+
+/** The shipped Classic document, read once per run. */
+async function classicDocument(): Promise<unknown> {
+  classicCache ??= JSON.parse(await readFile(new URL('../../skin-classic/src/classic.skin.json', import.meta.url), 'utf8'))
+  return classicCache
 }
 
 /** A tiny valid document: one vector clip bound to `click:enter`. */
@@ -395,5 +402,50 @@ describe('diagnoseSkin', () => {
     expect(codes(feedback.errors).filter(code => code === 'missing-required-slots')).toHaveLength(9)
     expect(feedback.slots.find(s => s.slot === 'click:clear:perfect')!.status).toBe('bound')
     expect(feedback.slots.find(s => s.slot === 'click:enter')!.status).toBe('bound')
+  })
+})
+
+describe('diagnoseSkin: Classic skin document', () => {
+  it('accepts the shipped Classic skin with zero errors and zero warnings', async () => {
+    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    expect(diagnosis.errors).toEqual([])
+    expect(diagnosis.valid).toBe(true)
+    expect(diagnosis.warnings.filter(w => w.severity === 'warning')).toEqual([])
+    expect(diagnosis.skin?.id).toBe('classic')
+    expect(diagnosis.stats.missingSlotCount).toBe(0)
+    expect(diagnosis.stats.fallbackSlotCount).toBe(0)
+    expect(diagnosis.stats.maxDrawDepth).toBeLessThanOrEqual(MAX_DRAW_DEPTH)
+    expect(diagnosis.stats.usesImages).toBe(false)
+    expect(diagnosis.stats.usesCurvedDash).toBe(false)
+  })
+
+  it('binds the Classic-only miss effect on every non-drop kind', async () => {
+    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
+    const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
+    expect(notices.map(w => w.slot).sort()).toEqual(nonDrop.map(kind => `${kind}:miss`).sort())
+    expect(notices.every(w => w.severity === 'info')).toBe(true)
+
+    // drops ride their own exit fade instead of a Classic-only miss clip
+    const slots = diagnosis.skin!.slots
+    for (const kind of ['drop-click', 'drop-drag'] as const) {
+      expect(slots[`${kind}:miss`], `${kind}:miss`).toBeUndefined()
+      expect(slots[`${kind}:exit`], `${kind}:exit`).toBeDefined()
+    }
+    expect(codes(diagnosis.warnings)).not.toContain('drop-exit-contract')
+  })
+
+  it('leaves the runtime-unrendered slots unbound and the hold body duration-free', async () => {
+    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    const slots = diagnosis.skin!.slots
+    for (const slot of ['click-drag-head:active', 'hold:loopOver', 'long-hold:loopOver'])
+      expect(slots[slot], slot).toBeUndefined()
+    // both ripple bands run on the HoldFx.prefab 0.5 s particle period
+    expect(slots['hold:loopUnder']!.period).toBe(0.5)
+    expect(slots['long-hold:loopUnder']!.period).toBe(0.5)
+
+    const reported = codes(diagnosis.warnings)
+    expect(reported).not.toContain('unrendered-slot')
+    expect(reported).not.toContain('hold-body-duration')
   })
 })

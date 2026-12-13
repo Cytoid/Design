@@ -28,12 +28,11 @@ export function clipsOf(design: NoteDesign): Clip[] {
 }
 
 export function missExitTime(d: NoteDesign, state: Extract<NoteState, { phase: 'miss' }>): number | null {
-  const since = state.since ?? state.t
-  // judged at the deadline (= the exit's end, Cytoid's miss threshold) still
-  // counts as riding it; the epsilon absorbs float error in since − t
-  if (!d.exit || (d.miss && since - state.t > d.exit.duration + 1e-3))
+  // Skins with an explicit `:miss` clip (Classic) play it immediately on
+  // judgement; skins without one (Flat, Classic Drop) keep riding `:exit`.
+  if (!d.exit || d.miss)
     return null
-  return since
+  return state.since ?? state.t
 }
 
 export * from './timing'
