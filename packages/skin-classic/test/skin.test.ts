@@ -593,34 +593,44 @@ describe('classic drop capsules', () => {
 
 describe('classic timing feedback', () => {
   for (const timing of TIMINGS) {
-    it(`${timing}: white stroked glyphs scale 0 → 1 over 0..0.43`, () => {
+    it(`${timing}: opaque white Roboto polygons scale 0 → 1 over 0..0.43`, () => {
       const ctx = createContext('click')
       const clip = compiled.click.feedback.timing.great[timing]
-      const at = (t: number) => root(clip.draw(t, ctx))
+      const expectedFullScale = ctx.unit * 0.166
 
-      expect(at(0).transform?.scale).toBe(0)
-      expect(at(0).opacity).toBe(1)
-      const full = at(0.43 * clip.duration)
-      expect(full.transform?.scale).toBeCloseTo(1, 12)
-      // outQuad overshoots nothing: still exactly 1 at the end of the clip
-      expect(at(clip.duration).transform?.scale).toBeCloseTo(1, 12)
+      // At t = 0, scale is 0 so the word layer is gated off
+      expect(leavesOf(clip.draw(0, ctx), 'poly')).toHaveLength(0)
 
-      const glyphs = leavesOf(clip.draw(0.43 * clip.duration, ctx), 'poly')
-      expect(glyphs.length).toBeGreaterThan(0)
+      const fullRoot = root(clip.draw(0.43 * clip.duration, ctx))
+      const fullWord = fullRoot.children[0] as GroupNode
+      expect(fullRoot.opacity).toBeUndefined()
+      expect(fullWord.opacity).toBeUndefined()
+      expect(fullWord.transform?.scale).toBeCloseTo(expectedFullScale, 12)
+
+      // outQuad overshoots nothing and stays fully opaque through the clip end
+      const endRoot = root(clip.draw(clip.duration, ctx))
+      const endWord = endRoot.children[0] as GroupNode
+      expect(endRoot.opacity).toBeUndefined()
+      expect(endWord.opacity).toBeUndefined()
+      expect(endWord.transform?.scale).toBeCloseTo(expectedFullScale, 12)
+
+      const glyphs = leavesOf(fullRoot, 'poly')
+      expect(glyphs.length).toBeGreaterThan(20)
       for (const glyph of glyphs) {
-        expect(glyph.stroke).toBe('#FFFFFF')
-        expect(glyph.fill).toBeUndefined()
-        expect(glyph.strokeWidth).toBeGreaterThan(0)
+        expect(glyph.fill).toBe('#FFFFFF')
+        expect(glyph.closed).toBe(true)
+        expect(glyph.stroke).toBeUndefined()
+        expect(glyph.opacity).toBeUndefined()
       }
     })
   }
 
-  it('spells EARLY for fast and LATE for slow', () => {
+  it('renders distinct Roboto Early (fast) and Late (slow) shapes', () => {
     const ctx = createContext('click')
     const fast = leavesOf(compiled.click.feedback.timing.great.fast.draw(0.4, ctx), 'poly')
     const slow = leavesOf(compiled.click.feedback.timing.great.slow.draw(0.4, ctx), 'poly')
-    expect(fast.length).toBeGreaterThan(0)
-    expect(slow.length).toBeGreaterThan(0)
+    expect(fast.length).toBeGreaterThan(20)
+    expect(slow.length).toBeGreaterThan(20)
     expect(fast.map(g => g.points)).not.toEqual(slow.map(g => g.points))
   })
 
@@ -648,24 +658,38 @@ describe('classic timing feedback', () => {
 })
 
 describe('classic clear/miss single-ring FX and miss lifecycle', () => {
-  it('draws a single FlatFX ring (+ shrinking Fill on tap/flick clears, ring-only on drag/miss)', () => {
-    const clickClear = compiled.click.clear.perfect.draw(0.1, createContext('click'))
-    const clickCircles = leavesOf(clickClear, 'circle')
-    expect(clickCircles.filter(c => c.stroke !== undefined)).toHaveLength(1)
-    expect(clickCircles.filter(c => c.fill !== undefined)).toHaveLength(1)
+  it('draws ONLY a single translucent outer FlatFX ring (no inner fill disc) on all clears and misses', () => {
+    const clickStart = compiled.click.clear.perfect.draw(0, createContext('click'))
+    const clickStartCircles = leavesOf(clickStart, 'circle')
+    expect(clickStartCircles).toHaveLength(1)
+    expect(clickStartCircles[0]!.stroke).toBeDefined()
+    expect(clickStartCircles[0]!.fill).toBeUndefined()
+    expect(clickStartCircles[0]!.opacity).toBeCloseTo(0.55, 12)
+
+    const clickMid = compiled.click.clear.perfect.draw(0.1, createContext('click'))
+    const clickCircles = leavesOf(clickMid, 'circle')
+    expect(clickCircles).toHaveLength(1)
+    expect(clickCircles[0]!.stroke).toBeDefined()
+    expect(clickCircles[0]!.fill).toBeUndefined()
+    expect(clickCircles[0]!.opacity!).toBeLessThan(0.55)
+    expect(clickCircles[0]!.opacity!).toBeGreaterThan(0)
 
     const flickClear = compiled.flick.clear.perfect.draw(0.1, createContext('flick'))
-    expect(leavesOf(flickClear, 'poly').filter(p => p.stroke !== undefined)).toHaveLength(1)
-    expect(leavesOf(flickClear, 'circle').filter(c => c.fill !== undefined)).toHaveLength(1)
-    expect(leavesOf(flickClear, 'circle').filter(c => c.stroke !== undefined)).toHaveLength(0)
+    const flickPolys = leavesOf(flickClear, 'poly')
+    expect(flickPolys).toHaveLength(1)
+    expect(flickPolys[0]!.stroke).toBeDefined()
+    expect(flickPolys[0]!.fill).toBeUndefined()
+    expect(leavesOf(flickClear, 'circle')).toHaveLength(0)
 
     const dragClear = compiled['drag-head'].clear.perfect.draw(0.1, createContext('drag-head'))
     expect(leavesOf(dragClear, 'circle')).toHaveLength(1)
     expect(leavesOf(dragClear, 'circle')[0]!.stroke).toBeDefined()
+    expect(leavesOf(dragClear, 'circle')[0]!.fill).toBeUndefined()
 
     const clickMiss = compiled.click.miss!.draw(0.1, createContext('click'))
     expect(leavesOf(clickMiss, 'circle')).toHaveLength(1)
     expect(leavesOf(clickMiss, 'circle')[0]!.stroke).toBeDefined()
+    expect(leavesOf(clickMiss, 'circle')[0]!.fill).toBeUndefined()
   })
 
   it('keeps non-drop notes frozen on enter(1) through exit until miss fires', () => {

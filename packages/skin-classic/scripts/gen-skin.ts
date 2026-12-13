@@ -477,13 +477,12 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
   const isMiss = !!opts.miss
   const isDiamond = !!opts.diamond
 
-  // In Cytoid's Unity prefabs (`ClearFx.prefab`, `ClearDragFx.prefab`, `MissFx.prefab`),
-  // the root ParticleSystemRenderer (`NoteRingMat`) has `m_Enabled: 0` (disabled).
-  // Classic renders ONLY ONE expanding ring: the `FlatFX` Ripple (`type = 1`,
-  // `easing = 11` = QuinticEaseOut / `outQuint`; `end.size` 5.0 normal, 4.0 drag;
-  // `thickness` 1.333 → 0.333; `sectorCount` 4 diamond for Flick, 24 circle otherwise).
+  // Classic clear & miss FX renders ONLY ONE outer expanding ring (no inner fill disc):
+  // `FlatFX` Ripple (`type = 1`, `easing = 11` = QuinticEaseOut / `outQuint`;
+  // `end.size` 5.0 normal, 4.0 drag; `thickness` 1.333 → 0.333; `sectorCount` 4
+  // diamond for Flick, 24 circle otherwise), with a translucent 0.55 → 0 peak alpha
+  // so the ring reads airy over notes rather than opaque.
   const sizeScale = isDrag ? 0.8 : 1
-  const fillEnd = 0.52 // ClearFx.prefab Fill child (`m_Enabled: 1`, 0.2 s / 0.4 s)
 
   const tracks: Record<string, Track> = {
     rippleK: { ease: { type: 'outQuint' } },
@@ -491,7 +490,7 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
 
   const rippleOuter = mul(UNIT, lerp(0.32 * sizeScale, 1.05 * sizeScale, T('rippleK')))
   const rippleThickness = mul(UNIT, lerp(0.30 * sizeScale, 0.065 * sizeScale, T('rippleK')))
-  const rippleOpacity = lerp(1, 0, T('rippleK'))
+  const rippleOpacity = lerp(0.55, 0, T('rippleK'))
 
   const ripple: Shape = isDiamond
     ? diamond(add(rippleOuter, mul(rippleThickness, -0.5 / C45)), {
@@ -508,36 +507,16 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
         opacity: rippleOpacity,
       }
 
-  const layers: Shape[] = [ripple]
-
-  // `ClearFx.prefab` Fill child (`m_Enabled: 1`, non-drag, non-miss only):
-  // shrinking `NoteFill` disc (`inQuad`, 1 → 0, alpha 1 → 0.251 @ 0.8 → 0).
-  if (!isDrag && !isMiss) {
-    tracks.fillSize = keys([key(0, 1), key(fillEnd, 0, { type: 'inQuad' })])
-    tracks.fillAlpha = keys([
-      key(0, 1),
-      key(fillEnd * 0.8, 0.251),
-      key(fillEnd, 0),
-    ])
-    layers.push({
-      type: 'circle',
-      r: mul(UNIT, 0.5 * C.ringInnerR, T('fillSize')),
-      fill: 'theme:400',
-      opacity: T('fillAlpha'),
-      when: gate({ until: fillEnd }),
-    })
-  }
-
   return {
     note: isMiss
-      ? 'Classic MissFx: single FlatFX outQuint thinning ripple in miss grade color.'
+      ? 'Classic MissFx: single translucent FlatFX outQuint thinning outer ring in miss grade color.'
       : isDiamond
-        ? 'Classic Flick ClearFx: single 4-sector diamond FlatFX outQuint ripple + shrinking Fill disc.'
+        ? 'Classic Flick ClearFx: single translucent 4-sector diamond FlatFX outQuint outer ring.'
         : isDrag
-          ? 'Classic ClearDragFx: single FlatFX outQuint ripple (0.8× radius).'
-          : 'Classic ClearFx: single FlatFX outQuint ripple + shrinking Fill disc.',
+          ? 'Classic ClearDragFx: single translucent FlatFX outQuint outer ring (0.8× radius).'
+          : 'Classic ClearFx: single translucent FlatFX outQuint outer ring.',
     tracks,
-    layers,
+    layers: [ripple],
   }
 }
 
