@@ -15,8 +15,9 @@
 import type { DrawContext, NoteDesign, SceneNode } from '@cytoid/notes'
 
 import { group } from '@cytoid/notes'
+import { tokens } from '../../../src/tokens'
 import { ringWidth } from './click'
-import { makeClearClips, makeMissClip } from './effects'
+import { makeClearClips, makeExitClip } from './effects'
 import { capsule, edgeBands, ringEdge } from './parts'
 
 /** The classic core bar is pure white, not palette-driven (Cytoid: Color.white). */
@@ -70,16 +71,19 @@ function dropStatic(spec: ClassicSpec) {
   }
 }
 
+const dropClickEnter = dropStatic(CLICK)
+const dropDragEnter = dropStatic(DRAG)
+
 export const dropClick: Omit<NoteDesign, 'feedback'> = {
   kind: 'drop-click',
-  enter: { id: 'enter', mode: 'loop', duration: 0, draw: dropStatic(CLICK), note: 'Classic capsule as a frozen loop (period 0) — ring body, fill, white core. Only its position moves (fall).' },
+  enter: { id: 'enter', mode: 'loop', duration: 0, draw: dropClickEnter, note: 'Classic capsule as a frozen loop (period 0) — ring body, fill, white core. Only its position moves (fall).' },
   clear: makeClearClips({ shape: 'capsule', capsule: DROP_CLICK_CAPSULE, reach: 1.5, sectors: 24, extra: 'double', seed: 8 }),
-  miss: makeMissClip('capsule', DROP_CLICK_CAPSULE),
+  exit: makeExitClip(dropClickEnter, tokens.time.exit.drop, undefined, false),
 }
 
 export const dropDrag: Omit<NoteDesign, 'feedback'> = {
   kind: 'drop-drag',
-  enter: { id: 'enter', mode: 'loop', duration: 0, draw: dropStatic(DRAG), note: 'Shorter classic capsule as a frozen loop (period 0) — ring body + fill, no core.' },
+  enter: { id: 'enter', mode: 'loop', duration: 0, draw: dropDragEnter, note: 'Shorter classic capsule as a frozen loop (period 0) — ring body + fill, no core.' },
   clear: makeClearClips({ shape: 'capsule', capsule: DROP_DRAG_CAPSULE, reach: 1.5, sectors: 24, extra: 'double', seed: 9 }),
-  miss: makeMissClip('capsule', DROP_DRAG_CAPSULE),
+  exit: makeExitClip(dropDragEnter, tokens.time.exit.drop, undefined, false),
 }

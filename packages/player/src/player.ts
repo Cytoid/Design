@@ -43,6 +43,7 @@ export class Player {
   private stage: PlayStage
   private clock: Clock = new ManualClock()
   private audio: AudioClock | null = null
+  private loadSeq = 0
   private parsed: ParsedChart | null = null
   private judge: JudgeEngine | null = null
   private options: PlayerOptions
@@ -154,6 +155,9 @@ export class Player {
 
   /** Load a parsed chart; replaces any previous one. */
   load(input: Parameters<typeof parseChart>[0], audio?: Blob | null) {
+    const seq = ++this.loadSeq
+    this.clock.pause()
+    this.audio?.pause()
     this.parsed = parseChart(input)
     this.judge = this.options.playMode
       ? this.makeJudge()
@@ -161,13 +165,23 @@ export class Player {
     this.stage.clear()
     this.stage.setOptions(this.stageOptions)
     if (audio) {
-      const a = this.audio ?? new AudioClock()
+      const a = new AudioClock()
+      a.rate = this.options.rate
+      this.audio?.destroy()
       this.audio = a
-      void a.setup(audio)
       this.clock = a
+      void a.setup(audio).then(() => {
+        // Ignore stale async audio decode if another chart was loaded meanwhile.
+        if (seq !== this.loadSeq && this.audio !== a)
+          a.destroy()
+      })
     }
     else {
-      this.clock = new ManualClock()
+      this.audio?.destroy()
+      this.audio = null
+      const manual = new ManualClock()
+      manual.rate = this.options.rate
+      this.clock = manual
     }
     this.render()
   }
@@ -191,7 +205,7 @@ export class Player {
   }
 
   get duration() {
-    if (this.audio && this.audio.ready)
+    if (this.audio && this.audio.ready && this.clock === this.audio)
       return this.audio.length + (this.parsed?.musicOffset ?? 0)
     return this.parsed?.duration ?? 0
   }
@@ -199,6 +213,8 @@ export class Player {
   updateOptions(o: Partial<PlayerOptions>) {
     const modeChanged = o.playMode !== undefined && o.playMode !== this.options.playMode
     Object.assign(this.options, o)
+    if (o.rate !== undefined)
+      this.clock.rate = this.options.rate
     if (modeChanged && this.parsed)
       this.judge = this.options.playMode ? this.makeJudge() : null
     if (o.judgeMode !== undefined)
@@ -263,6 +279,7 @@ export class Player {
   play(from?: number) {
     const t = from ?? this.time
     if (this.clock instanceof ManualClock) {
+      this.clock.rate = this.options.rate
       this.clock.play(t)
     }
     else if (this.audio?.ready) {

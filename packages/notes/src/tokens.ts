@@ -63,6 +63,8 @@ export const noteTiming = {
     holdHead: { duration: 0.3, drop: 1, fall: 1, power: 3 },
     holdBody: { duration: 0.15, drop: 0.8, fall: 0.8, power: 3 },
     dragChild: { duration: 0.15, drop: 1, fall: 1, power: 1 },
+    /** Drops ride past the scanline at approach speed while fading 1 → 0 linearly. */
+    drop: { duration: 0.15, drop: 1, fall: 1, power: 1, travel: 0.2 },
   },
   /** hold press-in */
   holdPress: 0.2,

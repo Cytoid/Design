@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "version": 1,
+  "id": "cytoid.skin-showcase",
+  "title": "Skin Showcase (All 10 Note Kinds)",
+  "artist": "Cytoid Design Lab",
+  "charter": "Cytoid",
+  "music": {
+    "path": ""
+  },
+  "background": {
+    "path": ""
+  },
+  "charts": [
+    {
+      "type": "extreme",
+      "name": "SHOWCASE",
+      "difficulty": 10,
+      "path": "showcase.json"
+    }
+  ]
+}

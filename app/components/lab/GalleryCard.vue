@@ -2,12 +2,13 @@
 import type { NoteKind } from '@cytoid/notes'
 import type { CanvasFrame } from './StageCanvas.vue'
 import { drawScene, group, KIND_LABEL } from '@cytoid/notes'
-import { createContext, designs, holdBody, holdBodyAlpha, longHoldBody, renderNote } from '@cytoid/skin-flat'
+import { createContext, holdBody, holdBodyAlpha, longHoldBody, renderNote, tokens } from '@cytoid/skin-flat'
 import { computed } from 'vue'
 import { drawScanline, paintDragChain } from '~/utils/drag-chain'
 import { DEMO_HOLD_SECONDS, lifecycle } from '../../composables/clips'
 import { palette } from '../../composables/usePalette'
 import { review } from '../../composables/useReview'
+import { activeSkin } from '../../composables/useSkin'
 import NoteCanvas from './NoteCanvas.vue'
 import StageCanvas from './StageCanvas.vue'
 
@@ -26,6 +27,7 @@ const surfaceClass = computed(() => ({
 function paint({ ctx, width, height, dt }: CanvasFrame) {
   if (review.playing)
     elapsed += dt * review.speed
+  const skin = activeSkin.value
   if (props.kind === 'drag-head' || props.kind === 'click-drag-head' || props.kind === 'drag-child' || props.kind === 'click-drag-child') {
     paintDragChain(ctx, {
       width,
@@ -38,25 +40,20 @@ function paint({ ctx, width, height, dt }: CanvasFrame) {
       judgement: review.judgement,
       timing: review.timing ? review.timingSide : null,
       palette: palette.value,
+      skin,
     })
     return
   }
-  const { state, t } = lifecycle(props.kind, elapsed, review.grade, review.timingSide)
-  const dc = createContext(props.kind, { palette: palette.value, direction: review.direction, scale: review.scale })
-  const hold = designs[props.kind].hold
+  const { state, t } = lifecycle(props.kind, elapsed, review.grade, review.timingSide, skin)
+  const safeScale = Math.max(1e-4, review.scale)
+  // Design-pixel evaluation (scale = 1) so PNG/sequence skins scale cleanly.
+  const dc = createContext(props.kind, { palette: palette.value, direction: review.direction, scale: 1 })
+  const hold = skin[props.kind].hold
   const up = review.direction === 'up'
   ctx.translate(width / 2, height / 2 + (hold ? (up ? 36 : -36) : 0))
-  // Virtual scanner (same recipe as the player: 1.5px line, 6px
-  // caps flush with the card edges). It crosses every note exactly when it is
-  // judged — the centre for taps, the end position for holds — then keeps
-  // sweeping off the card; the hold burst plays at that crossing point. Drops
-  // lock the line at their hit position instead and fall onto it from above.
-  // Drawn last: the scanline rides on top of everything (Cytoid).
   const drop = props.kind.startsWith('drop-')
   const anchor = hold ? (props.kind === 'hold' ? (up ? -100 : 100) : (up ? -1 : 1) * height * 0.325) : 0
   const near = (up ? 1 : -1) * (height / 2 - (hold ? 36 : 0))
-  // a missed hold never starts holding: keep the scanner on the full hold
-  // timeline so it still crosses the head at the hit
   const scanY = drop ? 0 : near + ((anchor - near) / (hold ? 1.5 + DEMO_HOLD_SECONDS : 1.5)) * t
   const onCard = Math.abs(scanY) <= height / 2 + (hold ? 36 : 0)
   if (!state) {
@@ -64,23 +61,37 @@ function paint({ ctx, width, height, dt }: CanvasFrame) {
       drawScanline(ctx, width, scanY)
     return
   }
-  const bodyAlpha = hold ? holdBodyAlpha(props.kind, state) : 0
-  if (hold && bodyAlpha > 0.001) {
-    const progress = state.phase === 'holding' ? state.progress : 0
-    const appear = state.phase === 'enter' ? state.p : 1
-    const body = props.kind === 'hold' ? holdBody({ length: 100, progress, appear, t: state.phase === 'holding' ? state.t : 0 }, dc) : longHoldBody({ top: height, bottom: height, progress, appear, t: state.phase === 'holding' ? state.t : 0, holdDuration: DEMO_HOLD_SECONDS }, dc)
-    // on the exit the body fades on its own, faster curve
-    drawScene(ctx, bodyAlpha < 0.999 ? group([body], { opacity: bodyAlpha, isolate: true }) : body)
-  }
+  try {
+    const bodyAlpha = hold ? holdBodyAlpha(props.kind, state, skin) : 0
+    if (hold && bodyAlpha > 0.001) {
+      const progress = state.phase === 'holding' ? state.progress : 0
+      const appear = state.phase === 'enter' ? state.p : 1
+      const body = props.kind === 'hold'
+        ? holdBody({ length: 100 / safeScale, progress, appear, t: state.phase === 'holding' ? state.t : 0 }, dc, skin)
+        : longHoldBody({ top: height / safeScale, bottom: height / safeScale, progress, appear, t: state.phase === 'holding' ? state.t : 0, holdDuration: DEMO_HOLD_SECONDS }, dc, skin)
+      const scaledBody = group([body], { transform: { scale: safeScale } })
+      drawScene(ctx, bodyAlpha < 0.999 ? group([scaledBody], { opacity: bodyAlpha, isolate: true }) : scaledBody)
+    }
 
-  // Hold clears play where the scanline is the moment the hold ends:
-  // the body end for holds, a representative line position for the full-height
-  // pillar — exactly where the virtual scanner crosses at the end of holding.
-  // Drops fall from above onto the locked line, landing when the approach ends.
-  const fall = drop && state.phase === 'enter' ? -(1 - t / 1.5) * height * 0.35 : 0
-  const fx = renderNote(props.kind, state, dc, { judgement: review.judgement, timing: review.timing })
-  const fy = (hold && state.phase === 'clear' ? anchor : 0) + fall
-  drawScene(ctx, fy ? group([fx], { transform: { y: fy } }) : fx)
+    // Drops fall from above onto the locked line and ride past it during exit/miss.
+    let fall = 0
+    if (drop) {
+      if (state.phase === 'enter') {
+        fall = -(1 - t / 1.5) * height * 0.35
+      }
+      else if (state.phase === 'exit' || state.phase === 'miss') {
+        const since = state.phase === 'exit' ? state.t : (state.since ?? state.t)
+        const speed = (height * 0.35) / 1.5
+        fall = Math.min(height * tokens.time.exit.drop.travel, speed * since)
+      }
+    }
+    const fx = renderNote(props.kind, state, dc, { judgement: review.judgement, timing: review.timing, skin })
+    const fy = (hold && state.phase === 'clear' ? anchor : 0) + fall
+    drawScene(ctx, group([fx], { transform: { y: fy, scale: safeScale } }))
+  }
+  catch {
+    // Diagnostics page surfaces detailed errors; keep gallery responsive.
+  }
   if (onCard)
     drawScanline(ctx, width, scanY)
 }
@@ -88,11 +99,20 @@ function paint({ ctx, width, height, dt }: CanvasFrame) {
 
 <template>
   <article class="border border-default rounded-xl overflow-hidden bg-elevated">
-    <header class="flex items-center gap-2.5 px-4.5 py-4">
+    <header class="flex items-center gap-2.5 px-4.5 py-3.5">
       <span class="font-mono text-xs text-muted">{{ String(index + 1).padStart(2, '0') }}</span>
       <h3 class="text-sm flex-1 text-default">
         {{ KIND_LABEL[kind] }}
       </h3>
+      <UButton
+        :to="`/notes/inspector/${kind}`"
+        size="xs"
+        variant="ghost"
+        color="neutral"
+        trailing-icon="i-lucide-arrow-up-right"
+      >
+        Inspect
+      </UButton>
     </header>
     <div class="h-[230px] grid grid-cols-[1fr_100px] border-y border-default" :class="surfaceClass">
       <div class="relative min-w-0">

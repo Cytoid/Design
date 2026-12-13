@@ -176,6 +176,7 @@ export class PlayStage {
 
   private syncSegments(frame: DerivedFrame, palette: Palette, scale: number, board: BoardRect) {
     const { chainLink, createContext } = this.options.appearance
+    const safeScale = Math.max(1e-4, scale)
     const seen = new Set<string>()
     for (const seg of frame.segments) {
       seen.add(seg.key)
@@ -186,16 +187,18 @@ export class PlayStage {
         this.layers.lines.addChild(view)
       }
       const length = Math.hypot(seg.to.x - seg.from.x, seg.to.y - seg.from.y)
-      const ctx = createContext(seg.kind, { palette, direction: seg.direction, scale })
+      // Evaluate in design pixels (scale = 1, unit = 128) and scale via group
+      // transform so static-coordinate image skins match vector skins.
+      const ctx = createContext(seg.kind, { palette, direction: seg.direction, scale: 1 })
       // The skin authors the full 0..length template; growth and retraction
       // are gameplay timing — the engine rotates it onto the link (template
       // +y toward the destination) and clips it to the lead/trail window.
-      const template = chainLink({ length, t: seg.elapsed }, ctx)
+      const template = chainLink({ length: length / safeScale, t: seg.elapsed }, ctx, this.options.skin)
       if (!template) {
         view.setScene(null)
         continue
       }
-      const width = ctx.unit * 16
+      const width = ctx.unit * 16 * safeScale
       view.setScene({
         type: 'group',
         transform: {
@@ -204,7 +207,7 @@ export class PlayStage {
           rotate: Math.atan2(-(seg.to.x - seg.from.x), seg.to.y - seg.from.y),
         },
         clip: { type: 'rect', x: -width, y: seg.trail * length, w: width * 2, h: (seg.lead - seg.trail) * length },
-        children: [template],
+        children: [{ type: 'group', transform: { scale: safeScale }, children: [template] }],
       })
     }
     for (const [key, view] of this.segmentViews) {
@@ -245,11 +248,14 @@ export class PlayStage {
     screen: BoardRect,
   ) {
     const { createContext, holdBody, holdBodyAlpha, longHoldBody, renderNote } = this.options.appearance
+    const safeScale = Math.max(1e-4, scale)
     const note = d.note
     const dir: Direction = note.direction === -1 ? 'down' : 'up'
-    const base = { palette, direction: dir, scale, approach: note.duration.fadein }
+    // Evaluate in design pixels (scale = 1, unit = 128) per the Cytoid skin
+    // standard; scale once at the display group.
+    const base = { palette, direction: dir, scale: 1, approach: note.duration.fadein }
     const ctx = createContext(d.kind, { ...base, heading: d.heading })
-    const parts = []
+    const parts: SceneNode[] = []
 
     // hold body under the head (board-fixed: grows toward the hold end)
     // (exit: the body fades on its own, faster curve than the head)
@@ -262,8 +268,8 @@ export class PlayStage {
         // the pillar spans the full player height (screen), not just the note field
         body.push(longHoldBody(
           {
-            top: Math.max(0, d.pos.y - screen.y),
-            bottom: Math.max(0, screen.y + screen.height - d.pos.y),
+            top: Math.max(0, d.pos.y - screen.y) / safeScale,
+            bottom: Math.max(0, screen.y + screen.height - d.pos.y) / safeScale,
             progress,
             appear,
             t: d.state.phase === 'holding' ? d.state.t : 0,
@@ -278,7 +284,7 @@ export class PlayStage {
         const bodyCtx = createContext(d.kind, { ...base, bodyDirection: endPos.y <= d.pos.y ? 'up' : 'down' })
         body.push(holdBody(
           {
-            length: Math.abs(endPos.y - d.pos.y),
+            length: Math.abs(endPos.y - d.pos.y) / safeScale,
             holdDuration: note.timeout - note.time,
             progress,
             appear,
@@ -288,17 +294,18 @@ export class PlayStage {
           text.skin,
         ))
       }
-      parts.push(bodyAlpha < 0.999 ? group(body, { opacity: bodyAlpha, isolate: true }) : body[0]!)
+      const scaledBody = group(body, { transform: { scale: safeScale } })
+      parts.push(bodyAlpha < 0.999 ? group([scaledBody], { opacity: bodyAlpha, isolate: true }) : scaledBody)
     }
 
     // the note sprite (steady pose while a triggered head follows the chain)
     if (d.follow) {
-      parts.push(renderNote(d.kind, { phase: 'active', t: d.followT }, ctx, { judgement: false, skin: text.skin }))
+      parts.push(group([renderNote(d.kind, { phase: 'active', t: d.followT }, ctx, { judgement: false, skin: text.skin })], { transform: { scale: safeScale } }))
       // the clear/miss burst stays at the trigger point, on top — only while
       // the effect is actually playing (not after it faded)
       if (d.state) {
         parts.push(group([renderNote(d.kind, d.state, ctx, text)], {
-          transform: { x: d.pos.x - d.follow.x, y: d.pos.y - d.follow.y },
+          transform: { x: d.pos.x - d.follow.x, y: d.pos.y - d.follow.y, scale: safeScale },
         }))
       }
     }
@@ -307,8 +314,8 @@ export class PlayStage {
       // the burst is anchored at the note's end position
       const tail = clearAnchor(d, board)
       parts.push(tail
-        ? group([renderNote(d.kind, d.state, ctx, text)], { transform: { x: tail.x - d.pos.x, y: tail.y - d.pos.y } })
-        : renderNote(d.kind, d.state, ctx, text))
+        ? group([renderNote(d.kind, d.state, ctx, text)], { transform: { x: tail.x - d.pos.x, y: tail.y - d.pos.y, scale: safeScale } })
+        : group([renderNote(d.kind, d.state, ctx, text)], { transform: { scale: safeScale } }))
     }
 
     const live = d.follow ?? d.pos

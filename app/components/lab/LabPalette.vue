@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { Direction, Family, PaletteOptions } from '@cytoid/notes'
-import { BASE_SHADE, FAMILIES, FAMILY_LABEL, hexToOklch, KIND_LABEL, NOTE_KINDS, SHADES } from '@cytoid/notes'
+import type { Direction, Family, Grade, PaletteOptions } from '@cytoid/notes'
+import { BASE_SHADE, FAMILIES, FAMILY_LABEL, GRADES, hexToOklch, KIND_LABEL, NOTE_KINDS, SHADES } from '@cytoid/notes'
 import { tokens } from '@cytoid/skin-flat'
 import { computed, ref } from 'vue'
-import { palette, paletteOptions, validatePalette } from '../../composables/usePalette'
+import { encodePaletteQuery, palette, paletteOptions, paletteOptionsFromSkinMeta, validatePalette } from '../../composables/usePalette'
+import { activeSkinEntry } from '../../composables/useSkin'
 import LabNoteCanvas from './NoteCanvas.vue'
 
 const toast = useToast()
@@ -170,6 +171,69 @@ function download() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/* ---------------------------------------------------------------- grades -- */
+
+/** Grade colours come from the same `paletteOptions.grades` map the player reads. */
+function gradeColor(grade: Grade): string {
+  return paletteOptions.value.grades?.[grade] ?? palette.value.grade[grade]
+}
+function setGrade(grade: Grade, value: string | undefined) {
+  const grades = paletteOptions.value.grades ??= {}
+  if (value === undefined)
+    delete grades[grade]
+  else
+    grades[grade] = value
+}
+function gradeChange(grade: Grade, event: Event) {
+  const input = event.target as HTMLInputElement
+  const value = input.value.trim()
+  if (!value) {
+    setGrade(grade, undefined)
+    return
+  }
+  if (!/^#[\da-f]{6}$/i.test(value)) {
+    toast.add({ title: 'Invalid Colour', description: 'Grade colours must be #rrggbb. Clear the field to restore the default.', color: 'error' })
+    input.value = gradeColor(grade)
+    return
+  }
+  setGrade(grade, value)
+}
+
+/* -------------------------------------------------------------- share url -- */
+
+async function shareUrl() {
+  const url = `${window.location.origin}${window.location.pathname}?palette=${encodePaletteQuery(paletteOptions.value)}`
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ title: 'Share Link Copied', description: 'Anyone opening it sees this palette.', color: 'success' })
+  }
+  catch {
+    json.value = url
+    toast.add({ title: 'Clipboard Unavailable', description: 'The share link is in the editor below.', color: 'error' })
+  }
+}
+
+/* ------------------------------------------------------- skin meta palette -- */
+
+const skinPalette = computed(() => paletteOptionsFromSkinMeta(activeSkinEntry.value.document?.meta))
+const skinPaletteLabel = computed(() => activeSkinEntry.value.name)
+
+function applySkinPalette() {
+  const suggested = skinPalette.value
+  if (!suggested)
+    return
+  paletteOptions.value = structuredClone(suggested)
+  toast.add({
+    title: 'Skin Palette Applied',
+    description: `${skinPaletteLabel.value} suggests these colours. Cytoid 2.x uses the player / chart config colours in-game.`,
+    color: 'success',
+  })
+}
+function resetGrades() {
+  delete paletteOptions.value.grades
+  toast.add({ title: 'Grades Reset', description: 'Grade colours follow the grade palette again.', color: 'success' })
+}
 </script>
 
 <template>
@@ -200,6 +264,19 @@ function download() {
                 <i v-for="c in p.colors" :key="c" class="size-4 rounded-full" :style="{ background: c }" />
               </span>
               {{ p.name }}
+            </UButton>
+          </div>
+          <div v-if="skinPalette" class="mt-4 flex flex-wrap items-start gap-3 rounded-lg border border-default p-3">
+            <div class="flex-1 min-w-52 text-xs text-muted leading-relaxed">
+              <p class="mb-1 text-default font-medium">
+                {{ skinPaletteLabel }} ships a suggested palette
+              </p>
+              <p>
+                <code class="text-default">meta.palette</code> is a preview hint. Cytoid 2.x colours the game from the player and chart config, so applying it here never changes in-game colours.
+              </p>
+            </div>
+            <UButton variant="soft" size="sm" icon="i-lucide-paint-bucket" @click="applySkinPalette">
+              Apply skin’s meta.palette
             </UButton>
           </div>
         </UCard>
@@ -281,9 +358,58 @@ function download() {
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="text-[15px] font-medium text-default">
+                Judgement grade colours
+              </h3>
+              <UButton variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" @click="resetGrades">
+                Reset
+              </UButton>
+            </div>
+          </template>
+          <div class="grid sm:grid-cols-2 gap-x-6">
+            <div v-for="grade in GRADES" :key="grade" class="flex items-center gap-3 border-t border-default py-3 first:border-t-0 sm:[&:nth-child(2)]:border-t-0">
+              <input
+                type="color"
+                class="size-8 p-0 bg-transparent border-0 cursor-pointer shrink-0"
+                :value="gradeColor(grade)"
+                :aria-label="`${grade} colour picker`"
+                @input="gradeChange(grade, $event)"
+              >
+              <span class="size-2.5 rounded-full shrink-0" :style="{ background: gradeColor(grade) }" />
+              <span class="flex-1 text-xs text-default capitalize">{{ grade }}</span>
+              <input
+                class="w-[92px] font-mono text-[11px] bg-default border border-default rounded-md px-2 py-1.5 text-default"
+                :value="paletteOptions.grades?.[grade] ?? ''"
+                placeholder="#rrggbb"
+                :aria-label="`${grade} hex override`"
+                maxlength="7"
+                @change="gradeChange(grade, $event)"
+              >
+              <UButton
+                variant="ghost"
+                color="neutral"
+                size="xs"
+                :disabled="!paletteOptions.grades?.[grade]"
+                :aria-label="`Reset ${grade}`"
+                icon="i-lucide-rotate-ccw"
+                @click="setGrade(grade, undefined)"
+              />
+            </div>
+          </div>
+          <p class="mt-1 text-xs text-muted leading-relaxed">
+            These five colours resolve the <code class="text-default">perfect:400</code> … <code class="text-default">miss:400</code> tokens in clear and feedback slots. Grades follow the note palette until one is overridden.
+          </p>
+        </UCard>
+
+        <UCard>
+          <template #header>
+            <div class="flex items-center justify-between">
+              <h3 class="text-[15px] font-medium text-default">
                 Palette JSON
               </h3>
               <div class="flex items-center gap-2">
+                <UButton variant="ghost" color="neutral" icon="i-lucide-link" @click="shareUrl">
+                  Share URL
+                </UButton>
                 <UButton variant="ghost" color="neutral" @click="copy">
                   Copy
                 </UButton>

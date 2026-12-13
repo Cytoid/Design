@@ -229,12 +229,12 @@ export function exitRewind(t: number, ctx: DrawContext): number {
  * `exitAlpha` (x = seconds since the hit time). Isolated: the note fades as
  * one flattened layer, so its stacked parts never show through each other.
  */
-export function makeExitClip(enter: (p: number, ctx: DrawContext) => SceneNode, curve: ExitCurve = tokens.time.exit.tap, note?: string): Clip {
+export function makeExitClip(enter: (p: number, ctx: DrawContext) => SceneNode, curve: ExitCurve = tokens.time.exit.tap, note?: string, rewind = true): Clip {
   return {
     id: 'exit',
     mode: 'once',
     duration: curve.duration,
-    draw: (t, ctx) => group([enter(exitRewind(t, ctx), ctx)], { opacity: exitAlpha(t, curve), isolate: true }),
+    draw: (t, ctx) => group([enter(rewind ? exitRewind(t, ctx) : 1, ctx)], { opacity: exitAlpha(t, curve), isolate: true }),
     note: note ?? `Unjudged past the hit time: the enter animation rewinds at its real speed while the opacity follows ${curveText(curve)} — two independent clocks. Absolute seconds since the chart hit time; a miss keeps riding it (only the MISS text is added).`,
   }
 }

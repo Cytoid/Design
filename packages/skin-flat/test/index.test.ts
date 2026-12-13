@@ -221,9 +221,12 @@ describe('exit fade', () => {
     expect(exitAlpha(0.29)).toBe(0)
     expect(exitAlpha(0.3)).toBe(0)
   })
-  it('every non-drop note exits; drops keep their miss clip', () => {
-    for (const kind of NOTE_KINDS)
-      expect(designs[kind].exit != null, kind).toBe(!kind.startsWith('drop-'))
+  it('every note kind exits; drops ride their exit fade with no separate miss clip', () => {
+    for (const kind of NOTE_KINDS) {
+      expect(designs[kind].exit != null, kind).toBe(true)
+      if (kind.startsWith('drop-'))
+        expect(designs[kind].miss, kind).toBeUndefined()
+    }
   })
   it('hold head has no step, the body is gone in half the window, children fade linearly', async () => {
     const { exitAlpha } = await import('../src/shared')

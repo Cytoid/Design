@@ -1,0 +1,90 @@
+{
+  "format_version": 0,
+  "time_base": 480,
+  "start_offset_time": 0,
+  "music_offset": 0,
+  "display_boundaries": true,
+  "tempo_list": [
+    { "tick": 0, "value": 500000 }
+  ],
+  "event_order_list": [],
+  "page_list": [
+    { "start_tick": 0, "end_tick": 960, "scan_line_direction": -1 },
+    { "start_tick": 960, "end_tick": 2880, "scan_line_direction": 1 },
+    { "start_tick": 2880, "end_tick": 4800, "scan_line_direction": -1 },
+    { "start_tick": 4800, "end_tick": 6720, "scan_line_direction": 1 },
+    { "start_tick": 6720, "end_tick": 8640, "scan_line_direction": -1 },
+    { "start_tick": 8640, "end_tick": 10560, "scan_line_direction": 1 },
+    { "start_tick": 10560, "end_tick": 12480, "scan_line_direction": -1 },
+    { "start_tick": 12480, "end_tick": 14400, "scan_line_direction": 1 },
+    { "start_tick": 14400, "end_tick": 16320, "scan_line_direction": -1 },
+    { "start_tick": 16320, "end_tick": 18240, "scan_line_direction": 1 },
+    { "start_tick": 18240, "end_tick": 20160, "scan_line_direction": -1 },
+    { "start_tick": 20160, "end_tick": 22080, "scan_line_direction": 1 },
+    { "start_tick": 22080, "end_tick": 23040, "scan_line_direction": -1 }
+  ],
+  "note_list": [
+    { "id": 0, "type": 0, "page_index": 1, "tick": 1320, "x": 0.2, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 1, "type": 0, "page_index": 1, "tick": 1680, "x": 0.4, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 2, "type": 0, "page_index": 1, "tick": 2040, "x": 0.6, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 3, "type": 0, "page_index": 1, "tick": 2400, "x": 0.8, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 4, "type": 0, "page_index": 2, "tick": 3240, "x": 0.72, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 5, "type": 0, "page_index": 2, "tick": 3600, "x": 0.5, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 6, "type": 1, "page_index": 2, "tick": 3720, "x": 0.24, "hold_tick": 840, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 7, "type": 0, "page_index": 2, "tick": 4200, "x": 0.76, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 8, "type": 1, "page_index": 3, "tick": 5160, "x": 0.28, "hold_tick": 960, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 9, "type": 1, "page_index": 3, "tick": 5640, "x": 0.72, "hold_tick": 840, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 10, "type": 2, "page_index": 4, "tick": 7200, "x": 0.5, "hold_tick": 2880, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 11, "type": 0, "page_index": 4, "tick": 7800, "x": 0.18, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 12, "type": 0, "page_index": 4, "tick": 8280, "x": 0.82, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 13, "type": 0, "page_index": 5, "tick": 9120, "x": 0.18, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 14, "type": 0, "page_index": 5, "tick": 9600, "x": 0.82, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 15, "type": 3, "page_index": 6, "tick": 10920, "x": 0.22, "hold_tick": 0, "has_sibling": false, "next_id": 16, "is_forward": false },
+    { "id": 16, "type": 4, "page_index": 6, "tick": 11160, "x": 0.46, "hold_tick": 0, "has_sibling": false, "next_id": 17, "is_forward": false },
+    { "id": 17, "type": 4, "page_index": 6, "tick": 11400, "x": 0.76, "hold_tick": 0, "has_sibling": false, "next_id": 18, "is_forward": false },
+    { "id": 18, "type": 4, "page_index": 6, "tick": 11640, "x": 0.52, "hold_tick": 0, "has_sibling": false, "next_id": 19, "is_forward": false },
+    { "id": 19, "type": 4, "page_index": 6, "tick": 11880, "x": 0.24, "hold_tick": 0, "has_sibling": false, "next_id": 20, "is_forward": false },
+    { "id": 20, "type": 4, "page_index": 6, "tick": 12120, "x": 0.5, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 21, "type": 6, "page_index": 7, "tick": 12840, "x": 0.78, "hold_tick": 0, "has_sibling": false, "next_id": 22, "is_forward": false },
+    { "id": 22, "type": 7, "page_index": 7, "tick": 13080, "x": 0.54, "hold_tick": 0, "has_sibling": false, "next_id": 23, "is_forward": false },
+    { "id": 23, "type": 7, "page_index": 7, "tick": 13320, "x": 0.24, "hold_tick": 0, "has_sibling": false, "next_id": 24, "is_forward": false },
+    { "id": 24, "type": 7, "page_index": 7, "tick": 13560, "x": 0.48, "hold_tick": 0, "has_sibling": false, "next_id": 25, "is_forward": false },
+    { "id": 25, "type": 7, "page_index": 7, "tick": 13800, "x": 0.74, "hold_tick": 0, "has_sibling": false, "next_id": 26, "is_forward": false },
+    { "id": 26, "type": 7, "page_index": 7, "tick": 14040, "x": 0.5, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 27, "type": 5, "page_index": 8, "tick": 14760, "x": 0.24, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 28, "type": 5, "page_index": 8, "tick": 15060, "x": 0.52, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 29, "type": 5, "page_index": 8, "tick": 15360, "x": 0.78, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 30, "type": 6, "page_index": 8, "tick": 15660, "x": 0.68, "hold_tick": 0, "has_sibling": false, "next_id": 31, "is_forward": false },
+    { "id": 31, "type": 7, "page_index": 8, "tick": 15840, "x": 0.46, "hold_tick": 0, "has_sibling": false, "next_id": 32, "is_forward": false },
+    { "id": 32, "type": 7, "page_index": 8, "tick": 16020, "x": 0.24, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 33, "type": 8, "page_index": 9, "tick": 16680, "x": 0.28, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 34, "type": 8, "page_index": 9, "tick": 17040, "x": 0.5, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 35, "type": 8, "page_index": 9, "tick": 17400, "x": 0.72, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 36, "type": 5, "page_index": 9, "tick": 17760, "x": 0.3, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 37, "type": 5, "page_index": 9, "tick": 18000, "x": 0.7, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+
+    { "id": 38, "type": 8, "page_index": 10, "tick": 18540, "x": 0.28, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 1 },
+    { "id": 39, "type": 8, "page_index": 10, "tick": 18840, "x": 0.72, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 1 },
+    { "id": 40, "type": 9, "page_index": 10, "tick": 19200, "x": 0.22, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 41, "type": 9, "page_index": 10, "tick": 19380, "x": 0.36, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 42, "type": 9, "page_index": 10, "tick": 19560, "x": 0.5, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 43, "type": 9, "page_index": 10, "tick": 19740, "x": 0.64, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 44, "type": 9, "page_index": 10, "tick": 19920, "x": 0.78, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+
+    { "id": 45, "type": 8, "page_index": 11, "tick": 20400, "x": 0.3, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 0 },
+    { "id": 46, "type": 3, "page_index": 11, "tick": 20640, "x": 0.24, "hold_tick": 0, "has_sibling": false, "next_id": 47, "is_forward": false },
+    { "id": 47, "type": 4, "page_index": 11, "tick": 20880, "x": 0.48, "hold_tick": 0, "has_sibling": false, "next_id": 48, "is_forward": false },
+    { "id": 48, "type": 4, "page_index": 11, "tick": 21120, "x": 0.72, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false },
+    { "id": 49, "type": 9, "page_index": 11, "tick": 21360, "x": 0.26, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 1 },
+    { "id": 50, "type": 9, "page_index": 11, "tick": 21540, "x": 0.44, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 1 },
+    { "id": 51, "type": 9, "page_index": 11, "tick": 21720, "x": 0.62, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false, "NoteDirection": 1 },
+    { "id": 52, "type": 5, "page_index": 11, "tick": 21840, "x": 0.8, "hold_tick": 0, "has_sibling": false, "next_id": -1, "is_forward": false }
+  ]
+}

@@ -449,12 +449,12 @@ function missClip(shape: EffectShape, cap?: { w: number, h: number }): Animation
 }
 
 /** Exit reuses the enter asset under an independent fade track. */
-function exitClip(curve: { drop: number, fall: number, power: number }, enter: string): AnimationDraft {
+function exitClip(curve: { drop: number, fall: number, power: number }, enter: string, rewind = true): AnimationDraft {
   return {
     tracks: { fade: { curve: 'fade', drop: curve.drop, fall: curve.fall, power: curve.power } },
     properties: { opacity: T('fade') },
     isolate: true,
-    layers: [{ source: { animation: enter, sample: { from: 1, to: { input: 'exitRewindEnd' } } } }],
+    layers: [{ source: { animation: enter, sample: { from: 1, to: rewind ? { input: 'exitRewindEnd' } : 1 } } }],
   }
 }
 
@@ -958,12 +958,12 @@ export function buildFlatSkin(edge?: typeof EDGE): Skin {
     skin.bind('long-hold:loopUnder', holdPulseClip(true))
     skin.bind('long-hold:progress', holdProgressClip())
     skin.bind('long-hold:body', longHoldBodyAnimation())
-    skin.bind('drop-click:enter', dropEnterClip(DROP_CLICK_SPEC, 'Classic capsule as a frozen loop (period 0) — ring body, fill, white core. Only its position moves (fall).'), { period: 0 })
+    const dropClickEnter = skin.bind('drop-click:enter', dropEnterClip(DROP_CLICK_SPEC, 'Classic capsule as a frozen loop (period 0) — ring body, fill, white core. Only its position moves (fall).'), { period: 0 })
     for (const [grade, animation] of Object.entries(clearAll(DROP_CLICK_CLEAR))) skin.bind(`drop-click:clear:${grade}`, animation)
-    skin.bind('drop-click:miss', missClip('capsule', DROP_CLICK_SPEC.cap))
-    skin.bind('drop-drag:enter', dropEnterClip(DROP_DRAG_SPEC, 'Shorter classic capsule as a frozen loop (period 0) — ring body + fill, no core.'), { period: 0 })
+    skin.bind('drop-click:exit', exitClip(EXIT.drop, dropClickEnter, false))
+    const dropDragEnter = skin.bind('drop-drag:enter', dropEnterClip(DROP_DRAG_SPEC, 'Shorter classic capsule as a frozen loop (period 0) — ring body + fill, no core.'), { period: 0 })
     for (const [grade, animation] of Object.entries(clearAll(DROP_DRAG_CLEAR))) skin.bind(`drop-drag:clear:${grade}`, animation)
-    skin.bind('drop-drag:miss', missClip('capsule', DROP_DRAG_SPEC.cap))
+    skin.bind('drop-drag:exit', exitClip(EXIT.drop, dropDragEnter, false))
     bindFeedback(skin)
     return skin.build()
   }

@@ -83,8 +83,9 @@ export async function loadLevelFromUrl(baseUrl: string): Promise<LoadedLevel> {
     throw new Error(`level.json not found at ${base}`)
   const meta = await res.json() as LevelJson
 
+  const bgPath = meta.background?.path
   const [background, ...pairs] = await Promise.all([
-    fetch(encodeURI(`${base}${meta.background.path}`)).then(r => (r.ok ? r.blob() : null)),
+    bgPath ? fetch(encodeURI(`${base}${bgPath}`)).then(r => (r.ok ? r.blob() : null)) : Promise.resolve(null),
     ...meta.charts.map(async (entry) => {
       const chartRes = await fetch(encodeURI(`${base}${entry.path}`))
       const text = chartRes.ok ? await chartRes.text() : null
@@ -100,9 +101,9 @@ export async function loadLevelFromUrl(baseUrl: string): Promise<LoadedLevel> {
           legacy = text
         }
       }
-      const audioPath = entry.music_override?.path ?? meta.music.path
-      const audioRes = await fetch(encodeURI(`${base}${audioPath}`))
-      const audio = audioRes.ok ? await audioRes.blob() : null
+      const audioPath = entry.music_override?.path ?? meta.music?.path
+      const audioRes = audioPath ? await fetch(encodeURI(`${base}${audioPath}`)) : null
+      const audio = audioRes?.ok ? await audioRes.blob() : null
       return {
         type: entry.type,
         name: entry.name || entry.type,
