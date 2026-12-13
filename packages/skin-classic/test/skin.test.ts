@@ -593,42 +593,55 @@ describe('classic drop capsules', () => {
 
 describe('classic timing feedback', () => {
   for (const timing of TIMINGS) {
-    it(`${timing}: opaque white Roboto polygons scale 0 → 1 over 0..0.43`, () => {
+    it(`${timing}: opaque white Roboto polygons follow ClearFx 0.2 s enter/hold/exit across grades`, () => {
       const ctx = createContext('click')
-      const clip = compiled.click.feedback.timing.great[timing]
       const expectedFullScale = ctx.unit * 0.166
 
-      // At t = 0, scale is 0 so the word layer is gated off
-      expect(leavesOf(clip.draw(0, ctx), 'poly')).toHaveLength(0)
+      for (const grade of TIMED_GRADES) {
+        const clip = compiled.click.feedback.timing[grade][timing]
 
-      const fullRoot = root(clip.draw(0.43 * clip.duration, ctx))
-      const fullWord = fullRoot.children[0] as GroupNode
-      expect(fullRoot.opacity).toBeUndefined()
-      expect(fullWord.opacity).toBeUndefined()
-      expect(fullWord.transform?.scale).toBeCloseTo(expectedFullScale, 12)
+        // At t = 0, scale is 0 so the word layer is gated off
+        expect(leavesOf(clip.draw(0, ctx), 'poly')).toHaveLength(0)
 
-      // outQuad overshoots nothing and stays fully opaque through the clip end
-      const endRoot = root(clip.draw(clip.duration, ctx))
-      const endWord = endRoot.children[0] as GroupNode
-      expect(endRoot.opacity).toBeUndefined()
-      expect(endWord.opacity).toBeUndefined()
-      expect(endWord.transform?.scale).toBeCloseTo(expectedFullScale, 12)
+        // Mid-enter (0.043 s = half of 0.086 s): Unity Hermite (m0 = 0.86, m1 = 0) ≈ 0.6075, opaque
+        const midEnter = root(clip.draw(0.043, ctx)).children[0] as GroupNode
+        expect(midEnter.transform?.scale).toBeCloseTo(expectedFullScale * 0.6075, 2)
+        expect(midEnter.opacity).toBeCloseTo(1, 12)
 
-      const glyphs = leavesOf(fullRoot, 'poly')
-      expect(glyphs.length).toBeGreaterThan(20)
-      for (const glyph of glyphs) {
-        expect(glyph.fill).toBe('#FFFFFF')
-        expect(glyph.closed).toBe(true)
-        expect(glyph.stroke).toBeUndefined()
-        expect(glyph.opacity).toBeUndefined()
+        // Enter finishes at 0.086 s (0.43 * 0.2 s) and holds opaque at full scale through 0.16 s
+        const fullWord = root(clip.draw(0.086, ctx)).children[0] as GroupNode
+        expect(fullWord.transform?.scale).toBeCloseTo(expectedFullScale, 6)
+        expect(fullWord.opacity).toBeCloseTo(1, 12)
+
+        const holdWord = root(clip.draw(0.15, ctx)).children[0] as GroupNode
+        expect(holdWord.transform?.scale).toBeCloseTo(expectedFullScale, 6)
+        expect(holdWord.opacity).toBeCloseTo(1, 12)
+
+        // Exit fades 1 → 0 over 0.16..0.20 s (midpoint 0.18 s → 0.5)
+        const exitMid = root(clip.draw(0.18, ctx)).children[0] as GroupNode
+        expect(exitMid.transform?.scale).toBeCloseTo(expectedFullScale, 6)
+        expect(exitMid.opacity).toBeCloseTo(0.5, 2)
+
+        // Expired at t >= 0.20 s (ClearFx.prefab startLifetime = 0.2 s)
+        expect(leavesOf(clip.draw(0.2, ctx), 'poly')).toHaveLength(0)
+        expect(leavesOf(clip.draw(clip.duration, ctx), 'poly')).toHaveLength(0)
+
+        const glyphs = leavesOf(fullWord, 'poly')
+        expect(glyphs.length).toBeGreaterThan(20)
+        for (const glyph of glyphs) {
+          expect(glyph.fill).toBe('#FFFFFF')
+          expect(glyph.closed).toBe(true)
+          expect(glyph.stroke).toBeUndefined()
+          expect(glyph.opacity).toBeUndefined()
+        }
       }
     })
   }
 
   it('renders distinct Roboto Early (fast) and Late (slow) shapes', () => {
     const ctx = createContext('click')
-    const fast = leavesOf(compiled.click.feedback.timing.great.fast.draw(0.4, ctx), 'poly')
-    const slow = leavesOf(compiled.click.feedback.timing.great.slow.draw(0.4, ctx), 'poly')
+    const fast = leavesOf(compiled.click.feedback.timing.great.fast.draw(0.12, ctx), 'poly')
+    const slow = leavesOf(compiled.click.feedback.timing.great.slow.draw(0.12, ctx), 'poly')
     expect(fast.length).toBeGreaterThan(20)
     expect(slow.length).toBeGreaterThan(20)
     expect(fast.map(g => g.points)).not.toEqual(slow.map(g => g.points))
