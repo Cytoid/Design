@@ -121,7 +121,7 @@ const SLOT_ROWS: SlotRow[] = [
   { slot: 'loopUnder', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'under the head while holding, on the head mesh' },
   { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'over the head while holding, on the head mesh after press' },
   { slot: 'progress', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'progress indicator, drawn below the head' },
-  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; the Cytoid Skin Runtime draws drag-head:active only — click-drag chains use the engine-drawn drag indicator' },
+  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain, on the head mesh; click-drag heads pin at their anchor while the engine-drawn indicator owns the chain window' },
   { slot: 'chainLink', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.chainLinkLoop} s`, notes: 'periodic template from the source note toward the next node, spanning `length`' },
   { slot: 'feedback:judgement:<grade>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'PERFECT / GREAT / GOOD / BAD / MISS text decoration, 5 slots per kind' },
   { slot: 'feedback:timing:<grade>:<timing>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'FAST / SLOW only, GREAT / GOOD / BAD × fast / slow — 6 slots per kind' },
@@ -633,11 +633,6 @@ const FILES = [
                 <b class="text-default">Images paint on clear / miss / feedback FX slots only.</b> Image frames are supported on FX surfaces;
                 an image frame bound to an enter, exit, body or chain slot renders nothing on device while the Web Lab still shows it
                 (<code class="text-default">image-non-fx</code>).
-              </li>
-              <li>
-                <b class="text-default">One slot path is never drawn.</b> <code class="text-default">click-drag-head:active</code> is never
-                queried — only <code class="text-default">drag-head:active</code> is drawn, and click-drag chains use the engine-drawn
-                drag indicator (<code class="text-default">unrendered-slot</code>).
               </li>
               <li>
                 <b class="text-default">Hold layers paint in a fixed order.</b> The hold line (<code class="text-default">body</code>) comes

@@ -557,11 +557,12 @@ export function buildClassicSkin(): Skin {
   skin.bind('click:exit', classicHoldExitClip(clickEnter, 'Classic Click exit: stays fixed on enter(1) until miss (no late fade).'))
   skin.bind('click:miss', tapMiss)
 
-  // Click Drag Head (`click-drag-head:active` intentionally unbound per the Cytoid Skin Runtime)
+  // Click Drag Head
   const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickDragHeadEnterClip())
   bindClears('click-drag-head', tapClear)
   skin.bind('click-drag-head:exit', classicHoldExitClip(clickDragHeadEnter, 'Classic Click Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-head:miss', tapMiss)
+  skin.bind('click-drag-head:active', activeClip(clickDragHeadEnter, 'Classic Click Drag Head pinned at its anchor while the chain is active (period 0).'), { period: 0 })
   skin.bind('click-drag-head:chainLink', chainLinkAnimation(), { period: 0 })
 
   // Drag Head

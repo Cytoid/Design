@@ -237,7 +237,7 @@ describe('skin document', () => {
       expect(design.enter, `${kind}:enter`).toBeDefined()
       expect(design.exit, `${kind}:exit`).toBeDefined()
       expect(!!design.miss, `${kind}:miss`).toBe(!kind.startsWith('drop-'))
-      expect(!!design.active, `${kind}:active`).toBe(kind === 'drag-head')
+      expect(!!design.active, `${kind}:active`).toBe(isHead)
       expect(!!design.body, `${kind}:body`).toBe(isHold)
       expect(!!design.chainLink, `${kind}:chainLink`).toBe(isHead)
       expect(!!design.hold, `${kind}:hold layers`).toBe(isHold)
@@ -279,9 +279,9 @@ describe('skin document', () => {
     expect(diagnosis.warnings.filter(w => w.code === 'drop-exit-contract')).toEqual([])
   })
 
-  it('leaves the runtime-unrendered slots intentionally unbound', () => {
+  it('leaves the hold loopOver layers intentionally unbound', () => {
     const diagnosis = diagnoseSkin(classicSkin)
-    for (const slot of ['click-drag-head:active'])
+    for (const slot of ['hold:loopOver', 'long-hold:loopOver'])
       expect(classicSkin.slots[slot], slot).toBeUndefined()
     expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
   })

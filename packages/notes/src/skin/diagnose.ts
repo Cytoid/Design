@@ -111,10 +111,8 @@ function supportsAdditiveSink(path: string): boolean {
   return isFxSlot(path) || path === 'press' || path === 'loopUnder'
 }
 
-/** Slots registered in the schema v2 contract but skipped / never queried by the Cytoid Skin Runtime. */
-function unrenderedSlotReason(kind: NoteKind, path: string): string | null {
-  if (kind === 'click-drag-head' && path === 'active')
-    return 'click-drag-head:active is never rendered by the Cytoid Skin Runtime (only drag-head:active is drawn; click-drag chains use the engine-drawn FlatDragIndicator).'
+/** Every slot path registered in the schema v2 contract is rendered by the Cytoid Skin Runtime. */
+function unrenderedSlotReason(_kind: NoteKind, _path: string): string | null {
   return null
 }
 

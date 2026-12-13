@@ -250,7 +250,7 @@ describe('diagnoseSkin', () => {
     }
   })
 
-  it('warns about slots the Cytoid Skin Runtime never renders', () => {
+  it('no longer reports any registered slot path as unrendered', () => {
     const skin = baseSkin()
     skin.slots['hold:loopOver'] = { animation: 'pulse' }
     skin.slots['long-hold:loopOver'] = { animation: 'pulse' }
@@ -258,12 +258,7 @@ describe('diagnoseSkin', () => {
     skin.slots['drag-head:active'] = { animation: 'pulse' }
     const diagnosis = diagnoseSkin(skin)
     expect(diagnosis.errors).toEqual([])
-    const unrendered = diagnosis.warnings.filter(w => w.code === 'unrendered-slot')
-    expect(unrendered.map(w => w.slot).sort()).toEqual(['click-drag-head:active'])
-    expect(unrendered.every(w => w.severity === 'warning')).toBe(true)
-    // drag-head:active and the hold loop layers are drawn by the Cytoid Skin Runtime
-    expect(unrendered.map(w => w.slot)).not.toContain('drag-head:active')
-    expect(unrendered.map(w => w.slot)).not.toContain('hold:loopOver')
+    expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
   })
 
   it('warns about a missing exit only on kinds that bind enter', () => {
@@ -414,10 +409,10 @@ describe('diagnoseSkin: Classic skin document', () => {
     expect(diagnosis.warnings.filter(w => w.slot?.endsWith(':miss'))).toEqual([])
   })
 
-  it('leaves the runtime-unrendered slots unbound and the hold body duration-free', async () => {
+  it('leaves the hold loopOver layers unbound and the hold body duration-free', async () => {
     const diagnosis = diagnoseSkin(await classicDocument())
     const slots = diagnosis.skin!.slots
-    for (const slot of ['click-drag-head:active'])
+    for (const slot of ['hold:loopOver', 'long-hold:loopOver'])
       expect(slots[slot], slot).toBeUndefined()
     // both ripple bands run on the HoldFx.prefab 0.5 s particle period
     expect(slots['hold:loopUnder']!.period).toBe(0.5)
