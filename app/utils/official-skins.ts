@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as shadowDesigns, shadowSkin } from '@cytoid/skin-shadow'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'shadow',
+    name: 'Shadow',
+    tagline: 'Hard shadows in primary colors',
+    description: 'A single light casts crisp black silhouettes. The gap closes as notes approach, and pressing a hold flattens the face onto the page.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Poster', 'Shadow'],
+    status: 'available',
+    builtin: {
+      document: shadowSkin,
+      compiled: shadowDesigns,
     },
   },
 ]
