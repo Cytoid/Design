@@ -111,11 +111,6 @@ function supportsAdditiveSink(path: string): boolean {
   return isFxSlot(path) || path === 'press' || path === 'loopUnder'
 }
 
-/** Every slot path registered in the schema v2 contract is rendered by the Cytoid Skin Runtime. */
-function unrenderedSlotReason(_kind: NoteKind, _path: string): string | null {
-  return null
-}
-
 function collectAnimationInputs(skin: Skin): Map<string, Set<Input>> {
   const result = new Map<string, Set<Input>>()
   const active = new Set<string>()
@@ -435,16 +430,6 @@ export function diagnoseSkin(json: unknown): SkinDiagnosis {
       })
 
       if (binding && info) {
-        const unrendered = unrenderedSlotReason(kind, path)
-        if (unrendered) {
-          warnings.push({
-            code: 'unrendered-slot',
-            severity: 'warning',
-            slot: slotName,
-            animation: binding.animation,
-            message: unrendered,
-          })
-        }
         if (kind === 'hold' && path === 'body') {
           const used = animationInputs.get(binding.animation)
           if (used?.has('duration') || used?.has('remaining')) {

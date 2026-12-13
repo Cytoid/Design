@@ -73,13 +73,6 @@ const assetBudgetRatio = computed(() => Math.min(1, entry.value.totalAssetBytes 
 const assetBudgetOver = computed(() => entry.value.totalAssetBytes > ASSET_BUDGET_BYTES)
 const drawDepthOver = computed(() => stats.value.maxDrawDepth > MAX_DRAW_DEPTH)
 
-/** Slots the Cytoid Skin Runtime never queries; the coverage pill stays truthful via its tooltip. */
-const unrenderedSlots = computed(() => new Set(
-  diagnosis.value.warnings
-    .filter(w => w.code === 'unrendered-slot' && w.slot)
-    .map(w => w.slot!),
-))
-
 const warningSeverityCount = computed(() => diagnosis.value.warnings.filter(w => w.severity === 'warning').length)
 const infoSeverityCount = computed(() => diagnosis.value.warnings.filter(w => w.severity === 'info').length)
 
@@ -217,8 +210,6 @@ function slotTooltip(slot: SlotCoverageEntry): string {
     lines.push(`Period: ${slot.period}s`)
   if (slot.drawDepth > 0)
     lines.push(`Draw depth: ${slot.drawDepth} / ${MAX_DRAW_DEPTH}`)
-  if (unrenderedSlots.value.has(slot.slot))
-    lines.push('Not drawn by the Cytoid Skin Runtime (unrendered-slot).')
   const flags = [
     slot.usesImages && 'image',
     slot.usesSequence && 'sequence',
