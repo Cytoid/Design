@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as metroDesigns, metroSkin } from '@cytoid/skin-metro'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'metro',
+    name: 'Metro',
+    tagline: 'Transit maps and station signs',
+    description: 'Round stops lead to square interchanges. Train windows mark falling notes and the track lights up under a held note.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Transit', 'Signage'],
+    status: 'available',
+    builtin: {
+      document: metroSkin,
+      compiled: metroDesigns,
     },
   },
 ]
