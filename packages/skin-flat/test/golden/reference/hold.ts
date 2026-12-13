@@ -48,7 +48,7 @@ import type { DrawContext, NoteDesign, SceneNode } from '@cytoid/notes'
 import { cubicBezier, group, inOutQuad, lerp, outBack, outCubic, ringTone, seg, TAU, tone } from '@cytoid/notes'
 import { tokens } from '@cytoid/skin-flat'
 import { ringStep, ringWake, ringWidth, wakeShade } from './click'
-import { makeClearClips, makeExitClip, makeMissClip } from './effects'
+import { makeClearClips, makeExitClip } from './effects'
 import { arc, disk, edgedRing, ring, ringEdge } from './parts'
 
 const PRESSED = 0.86
@@ -247,10 +247,10 @@ function makeHold(long: boolean): Omit<NoteDesign, 'feedback'> {
     },
     clear: makeClearClips({ shape: 'circle', reach: long ? 1.6 : 1.5, sectors: 24, extra: long ? 'beam' : 'double', flash: 'tail', seed: long ? 4 : 3 }),
     // never pressed: the head rewinds and fades (no 0.8 step — still pressable);
-    // the body fades on its own, faster curve (`holdBodyExitAlpha`)
+    // the body fades on its own, faster curve (`holdBodyExitAlpha`). A miss
+    // (early release or deadline) rides this exit too, as on every Flat note:
+    // `feedback:judgement:miss` carries the meaning, there is no miss clip.
     exit: makeExitClip(holdEnter(long), tokens.time.exit.holdHead),
-    // released early: the head was alive until the release, so it powers down there
-    miss: makeMissClip('circle'),
   }
 }
 

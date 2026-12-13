@@ -79,9 +79,21 @@ export function notePos(note: ParsedNote, ratioY: number, board: BoardTransform)
 }
 
 const CHILD_TYPES = new Set(['drag_child', 'cdrag_child'])
+const DROP_TYPES = new Set(['drop_click', 'drop_drag'])
 
 /** Longest exit fade — a miss stays derived at least this long past the chart time. */
 const EXIT_MAX = Math.max(...Object.values(noteTiming.exit).map(c => (typeof c === 'number' ? 0 : c.duration)))
+
+/** Drop exit ride clock: compresses the 0.15 s exit fade when the travel cap binds. */
+function dropExitClock(note: ParsedNote, elapsed: number): number {
+  const { duration, travel } = noteTiming.exit.drop
+  if (note.duration.fadein <= 0)
+    return elapsed
+  const speed = Math.abs(note.position.y - note.position.fromY) / note.duration.fadein
+  const ride = speed > 0 ? Math.min(duration, travel / speed) : duration
+  const scale = ride > 1e-9 ? duration / ride : 1
+  return elapsed * scale
+}
 
 /** Cytoid clear-effect window per grade (seconds). */
 export function clearDuration(grade: Grade): number {
@@ -98,8 +110,12 @@ export function noteStateAt(note: ParsedNote, t: number, grade: JudgeGrade, anch
   const enter = (): NoteState => ({ phase: 'enter', p: note.duration.fadein > 0 ? clamp01((t - note.timein) / note.duration.fadein) : 1, t: t - note.timein })
   if (t < note.time && anchor == null)
     return enter()
-  if (grade === 'pending') // waiting at the scanline for input: the exit fade keys off the chart hit time
-    return t < note.time ? { phase: 'enter', p: 1, t: t - note.timein } : { phase: 'exit', t: t - note.time }
+  if (grade === 'pending') { // waiting at the scanline for input: the exit fade keys off the chart hit time
+    if (t < note.time)
+      return { phase: 'enter', p: 1, t: t - note.timein }
+    const elapsed = t - note.time
+    return { phase: 'exit', t: DROP_TYPES.has(note.kind) ? dropExitClock(note, elapsed) : elapsed }
+  }
   // past the hit time: effects key off the actual press when one happened
   const hit = anchor ?? note.time
   if (grade === 'miss') {
@@ -108,9 +124,10 @@ export function noteStateAt(note: ParsedNote, t: number, grade: JudgeGrade, anch
     const at = CHILD_TYPES.has(note.kind) ? Math.max(hit, note.time) : hit
     if (t < at)
       return enter()
+    const since = DROP_TYPES.has(note.kind) ? dropExitClock(note, t - note.time) : t - note.time
     // alive while the MISS text plays or the exit fade (keyed to the chart time) runs
-    return t - at <= clearDuration('miss') || t - note.time <= EXIT_MAX
-      ? { phase: 'miss', t: t - at, since: t - note.time }
+    return t - at <= clearDuration('miss') || since <= EXIT_MAX
+      ? { phase: 'miss', t: t - at, since }
       : null
   }
   if (HOLD_TYPES.has(note.kind) && t < note.timeout) {
@@ -197,7 +214,8 @@ export function deriveFrame(parsed: ParsedChart, t: number, opts: DeriveOptions)
     const follow = chainFollow(note, nextOf, t, board)
     if (!state && !follow)
       continue
-    const pos = notePos(note, dropRatio(note, t), board)
+    const ridePast = state?.phase === 'exit' || state?.phase === 'miss'
+    const pos = notePos(note, dropRatio(note, t, ridePast), board)
     const next = nextOf(note)
     const target = next ? notePos(next, dropRatio(next, t), board) : null
     const heading = target && next
@@ -230,13 +248,21 @@ export function deriveFrame(parsed: ParsedChart, t: number, opts: DeriveOptions)
   }
 }
 
-/** Drop notes approach from the opposite edge: their ratio moves fromY → y. */
-function dropRatio(note: ParsedNote, t: number): number {
+/** Drop notes approach from the opposite edge (fromY → y) and ride past y during exit/miss. */
+function dropRatio(note: ParsedNote, t: number, ridePast = false): number {
   const { y, fromY } = note.position
   if (note.kind !== 'drop_click' && note.kind !== 'drop_drag')
     return y
-  if (t >= note.time || note.duration.fadein <= 0)
+  if (note.duration.fadein <= 0)
     return y
-  const p = clamp01((t - note.timein) / note.duration.fadein)
-  return fromY + (y - fromY) * p
+  if (t < note.time) {
+    const p = clamp01((t - note.timein) / note.duration.fadein)
+    return fromY + (y - fromY) * p
+  }
+  if (!ridePast)
+    return y
+  const span = y - fromY
+  const speed = Math.abs(span) / note.duration.fadein
+  const offset = Math.min(noteTiming.exit.drop.travel, speed * (t - note.time))
+  return y + Math.sign(span || -1) * offset
 }

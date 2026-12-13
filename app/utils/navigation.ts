@@ -25,10 +25,17 @@ function kindLink(kind: NoteKind): SidebarLink {
 // from Cytus, extend notes are Cytoid additions, drop notes fall from above
 export const sidebarSections: SidebarSection[] = [
   {
+    label: 'Explore',
+    links: [
+      { title: 'Skins', path: '/skins' },
+      { title: 'Chart player', path: '/player' },
+      { title: 'Palette', path: '/notes/palette' },
+    ],
+  },
+  {
     label: 'Notes',
     links: [
       { title: 'Overview', path: '/notes' },
-      { title: 'Palette', path: '/notes/palette' },
       { title: 'Judgement', path: '/notes/judgement' },
     ],
     families: [
@@ -38,9 +45,10 @@ export const sidebarSections: SidebarSection[] = [
     ],
   },
   {
-    label: 'Player',
+    label: 'Creator',
     links: [
-      { title: 'Chart player', path: '/player' },
+      { title: 'Diagnostics', path: '/diagnostics' },
+      { title: 'Skin format docs', path: '/docs/skin-format' },
     ],
   },
 ]

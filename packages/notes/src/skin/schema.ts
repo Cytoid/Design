@@ -272,6 +272,11 @@ export interface Slot {
   note?: string
 }
 export interface SkinMeta {
+  author?: string
+  version?: string
+  description?: string
+  license?: string
+  tags?: string[]
   palette?: {
     chroma?: number
     hue?: Record<string, { up: number, down: number }>
@@ -279,6 +284,7 @@ export interface SkinMeta {
     grade?: Record<typeof GRADES[number], string>
   }
   grades?: Record<typeof GRADES[number], string>
+  [key: string]: unknown
 }
 export interface Skin {
   schemaVersion: 2
@@ -306,15 +312,7 @@ export const skinSchema: z.ZodType<Skin> = object({
   schemaVersion: schema.literal(2),
   id: name,
   name: schema.string().min(1).max(256),
-  meta: object({
-    palette: object({
-      chroma: finite.optional(),
-      hue: schema.record(name, object({ up: finite, down: finite })).optional(),
-      ring: schema.string().optional(),
-      grade: schema.record(schema.enum(GRADES), schema.string()).optional(),
-    }).optional(),
-    grades: schema.record(schema.enum(GRADES), schema.string()).optional(),
-  }).optional(),
+  meta: schema.record(schema.string(), schema.unknown()).optional() as z.ZodType<SkinMeta | undefined>,
   frames: schema.record(name, frame),
   animations: schema.record(name, schema.discriminatedUnion('type', [
     object({ type: schema.literal('layers'), tracks: schema.record(name, track).optional(), properties: object({ opacity: value.optional(), transform: transform.optional() }).optional(), isolate: schema.boolean().optional(), layers: schema.array(layer).max(4096) }),

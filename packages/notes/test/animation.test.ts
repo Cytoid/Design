@@ -193,6 +193,27 @@ describe('appearance-independent note composition', () => {
     const without = compileSkin(doc)
     expect(composeNote('drag-head', { phase: 'active', t: 5 }, ctx, without)).toEqual(without['drag-head'].enter.draw(1, ctx))
   })
+
+  it('compiles and draws Classic-style <kind>:miss clips', () => {
+    const doc = fragment()
+    for (const kind of NOTE_KINDS) {
+      for (const slot of ['enter', 'clear:perfect', 'clear:great', 'clear:good', 'clear:bad']) doc.slots[`${kind}:${slot}`] = { animation: 'grow' }
+    }
+    doc.slots['hold:body'] = { animation: 'grow' }
+    doc.slots['long-hold:body'] = { animation: 'grow' }
+    doc.slots['drag-head:chainLink'] = { animation: 'grow' }
+    doc.slots['click-drag-head:chainLink'] = { animation: 'grow' }
+    for (const binding of allFeedbackBindings) doc.slots[binding.name] = { animation: 'grow' }
+    doc.slots['click:miss'] = { animation: 'grow' }
+    doc.slots['hold:miss'] = { animation: 'grow' }
+    const skin = compileSkin(doc)
+    expect(skin.click.miss).toBeDefined()
+    expect(skin.hold.miss).toBeDefined()
+    expect(circle(skin.click.miss!.draw(0, ctx)).r).toBeCloseTo(1)
+    expect(circle(skin.hold.miss!.draw(0, ctx)).r).toBeCloseTo(1)
+    // without an exit slot the miss clip is the miss body
+    expect(circle(composeNote('click', { phase: 'miss', t: 0 }, ctx, skin)).r).toBeCloseTo(1)
+  })
 })
 
 describe('driven numeric tracks and body drawing primitives', () => {

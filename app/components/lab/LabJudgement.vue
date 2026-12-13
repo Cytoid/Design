@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { ClearGrade, Timing } from '@cytoid/notes'
+import type { ClearGrade, NoteKind, Timing } from '@cytoid/notes'
 import type { CanvasFrame } from './StageCanvas.vue'
-import { drawScene, TIMED_GRADES } from '@cytoid/notes'
+import { drawScene, KIND_LABEL, NOTE_KINDS, TIMED_GRADES } from '@cytoid/notes'
 import { createContext, renderNote, tokens } from '@cytoid/skin-flat'
+import { ref } from 'vue'
 import { palette } from '../../composables/usePalette'
 import { review } from '../../composables/useReview'
+import { activeSkin } from '../../composables/useSkin'
 import NoteCanvas from './NoteCanvas.vue'
 import StageCanvas from './StageCanvas.vue'
+
+const kind = ref<NoteKind>('click')
+const kindItems = NOTE_KINDS.map(k => ({ label: KIND_LABEL[k], value: k }))
 
 /** The two independent settings, every combination. */
 const matrix = [
@@ -35,11 +40,12 @@ function painter(opts: { judgement: boolean, timing: boolean }) {
     const i = Math.floor(elapsed / BEAT) % LOOP.length
     const hit = LOOP[i]!
     const t = elapsed % BEAT
-    const dc = createContext('click', { palette: palette.value, direction: review.direction, scale: 1 })
+    const dc = createContext(kind.value, { palette: palette.value, direction: review.direction, scale: 1 })
     ctx.translate(width / 2, height / 2)
+    const skin = activeSkin.value
     const node = t < tokens.time.clear[hit.grade]
-      ? renderNote('click', { phase: 'clear', grade: hit.grade, t, timing: hit.timing }, dc, opts)
-      : renderNote('click', { phase: 'enter', p: 0.92 + (t - tokens.time.clear[hit.grade]) / (BEAT - tokens.time.clear[hit.grade]) * 0.08 }, dc, { judgement: false })
+      ? renderNote(kind.value, { phase: 'clear', grade: hit.grade, t, timing: hit.timing }, dc, { ...opts, skin })
+      : renderNote(kind.value, { phase: 'enter', p: 0.92 + (t - tokens.time.clear[hit.grade]) / (BEAT - tokens.time.clear[hit.grade]) * 0.08 }, dc, { judgement: false, skin })
     drawScene(ctx, node)
   }
 }
@@ -53,11 +59,17 @@ const stills = TIMED_GRADES.flatMap(grade => (['fast', 'slow'] as const).map(tim
       <h2 class="text-lg font-medium text-default mb-2">
         Two settings, one slot each
       </h2>
-      <p class="text-sm text-muted leading-relaxed mb-5 max-w-3xl">
-        Cytoid printed EARLY / LATE in the middle of the clear effect. The new judgement text lives there now, so FAST / SLOW
-        gets its own layer and its own toggle. Each setting is fixed for the whole session, so the label never jumps
-        between slots mid-play.
-      </p>
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+        <p class="text-sm text-muted leading-relaxed max-w-3xl">
+          Cytoid printed EARLY / LATE in the middle of the clear effect. The new judgement text lives there now, so FAST / SLOW
+          gets its own layer and its own toggle. Each setting is fixed for the whole session, so the label never jumps
+          between slots mid-play.
+        </p>
+        <label class="flex items-center gap-2.5 text-xs text-muted shrink-0">
+          Note kind
+          <USelect v-model="kind" :items="kindItems" class="w-44" />
+        </label>
+      </div>
       <div class="grid sm:grid-cols-2 gap-4">
         <article v-for="m in matrix" :key="m.title" class="border border-default rounded-xl overflow-hidden bg-elevated">
           <header class="flex items-center gap-2 px-4.5 py-3.5">
@@ -91,7 +103,7 @@ const stills = TIMED_GRADES.flatMap(grade => (['fast', 'slow'] as const).map(tim
       </p>
       <div class="grid grid-cols-3 lg:grid-cols-6 gap-2">
         <div v-for="s in stills" :key="`${s.grade}-${s.timing}`" class="relative h-[150px] rounded-lg border border-default bg-[#16171d] overflow-hidden">
-          <NoteCanvas kind="click" :direction="review.direction" :state="{ phase: 'clear', grade: s.grade, t: 0.45 * tokens.time.clear[s.grade], timing: s.timing }" :scale="0.8" judgement />
+          <NoteCanvas :kind="kind" :direction="review.direction" :state="{ phase: 'clear', grade: s.grade, t: 0.45 * tokens.time.clear[s.grade], timing: s.timing }" :scale="0.8" judgement :timing="s.timing" />
           <span class="absolute bottom-1.5 left-2 text-[10px] font-mono text-gray-400">{{ s.grade }} · {{ s.timing }}</span>
         </div>
       </div>

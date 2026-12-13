@@ -6,7 +6,7 @@
 import type { ClearGrade, Clip, DrawContext, SceneNode } from '@cytoid/notes'
 
 import type { ExitCurve } from '../../../src/shared'
-import { gradePalette, group, lerp, outCubic, outExpo, outQuad, outQuart, outQuint, seg, TAU } from '@cytoid/notes'
+import { group, lerp, outCubic, outExpo, outQuad, outQuart, outQuint, seg, TAU } from '@cytoid/notes'
 import { tokens } from '@cytoid/skin-flat'
 import { exitAlpha } from '../../../src/shared'
 import { arc, capsule, dashedRing, diamond, disk, flickChevron, ring, shards } from './parts'
@@ -195,25 +195,6 @@ export function clearEffect(flavor: ClearFlavor, grade: ClearGrade, u: number, c
     : group([extra, shock, second, sectors, flash, pieces], { opacity: EFFECT_ALPHA })
 }
 
-export function missEffect(shape: EffectShape, u: number, ctx: DrawContext, cap?: { w: number, h: number }, ghost?: (ctx: DrawContext, R: number, W: number, k: number) => SceneNode[]): SceneNode {
-  const R = ctx.size / 2
-  const W = ctx.unit * tokens.stroke.ring
-  const gray = ctx.grades.miss
-  const k = outCubic(u)
-  const op = 1 - seg(u, 0.25, 1)
-  // the note "powers down": fill drains to a dim ghost, outline shrinks and sinks.
-  // Notes whose steady pose differs structurally (drag child: no outer ring) pass
-  // their own ghost so the sinking note is still *their* end pose.
-  const parts = ghost
-    ? ghost(ctx, R, W, k)
-    : [
-        solid(shape, R * lerp(0.92, 0.75, k), gradePalette(ctx.grades, 'miss')[800], ctx, cap, 0.9),
-        outline(shape, R * lerp(1, 0.78, k) - W / 2, W * lerp(1, 0.6, k), gray, ctx, cap),
-      ]
-  // no cross: the MISS judgement text carries the meaning
-  return group(parts, { opacity: EFFECT_ALPHA * op, transform: { y: lerp(0, ctx.unit * 0.08, k) } })
-}
-
 /**
  * Enter progress while exiting: the enter animation rewinds from the hit
  * pose at `rewind` × its real speed (`ctx.approach` seconds per p 0 → 1).
@@ -229,12 +210,12 @@ export function exitRewind(t: number, ctx: DrawContext): number {
  * `exitAlpha` (x = seconds since the hit time). Isolated: the note fades as
  * one flattened layer, so its stacked parts never show through each other.
  */
-export function makeExitClip(enter: (p: number, ctx: DrawContext) => SceneNode, curve: ExitCurve = tokens.time.exit.tap, note?: string): Clip {
+export function makeExitClip(enter: (p: number, ctx: DrawContext) => SceneNode, curve: ExitCurve = tokens.time.exit.tap, note?: string, rewind = true): Clip {
   return {
     id: 'exit',
     mode: 'once',
     duration: curve.duration,
-    draw: (t, ctx) => group([enter(exitRewind(t, ctx), ctx)], { opacity: exitAlpha(t, curve), isolate: true }),
+    draw: (t, ctx) => group([enter(rewind ? exitRewind(t, ctx) : 1, ctx)], { opacity: exitAlpha(t, curve), isolate: true }),
     note: note ?? `Unjudged past the hit time: the enter animation rewinds at its real speed while the opacity follows ${curveText(curve)} — two independent clocks. Absolute seconds since the chart hit time; a miss keeps riding it (only the MISS text is added).`,
   }
 }
@@ -253,13 +234,4 @@ export function makeClearClips(flavor: ClearFlavor): Record<ClearGrade, Clip> {
     draw: (t, ctx) => clearEffect(flavor, grade, t / tokens.time.clear[grade], ctx),
   })
   return { perfect: mk('perfect'), great: mk('great'), good: mk('good'), bad: mk('bad') }
-}
-
-export function makeMissClip(shape: EffectShape, cap?: { w: number, h: number }, ghost?: (ctx: DrawContext, R: number, W: number, k: number) => SceneNode[]): Clip {
-  return {
-    id: 'miss',
-    mode: 'once',
-    duration: tokens.time.clear.miss,
-    draw: (t, ctx) => missEffect(shape, t / tokens.time.clear.miss, ctx, cap, ghost),
-  }
 }

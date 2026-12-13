@@ -1,4 +1,4 @@
-import type { Direction, Grade, NoteKind, NoteState, Palette, Timing } from '@cytoid/notes'
+import type { Direction, Grade, NoteKind, NoteSkin, NoteState, Palette, Timing } from '@cytoid/notes'
 import { clamp01, drawScene } from '@cytoid/notes'
 import { chainLink, createContext, renderNote, tokens } from '@cytoid/skin-flat'
 import { MISS_DEADLINE } from '~/composables/clips'
@@ -26,6 +26,7 @@ export interface DragChainOptions {
   /** FAST / SLOW label on the head's clear (children auto-clear: no timing) */
   timing?: Timing | null
   palette: Palette
+  skin?: NoteSkin
 }
 
 /**
@@ -61,7 +62,10 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
   const clearDur = tokens.time.clear[opts.grade]
   const t = elapsed % (hits[2]! + clearDur + 0.35 + lateOf(0))
   ctx.translate(width / 2, height / 2)
-  const base = { palette: opts.palette, direction: opts.direction, scale: opts.scale }
+  const safeScale = Math.max(1e-4, opts.scale)
+  // Evaluate at design pixels (scale = 1) and scale the scene transform so
+  // static-coordinate PNG/sequence skins match vector skins.
+  const base = { palette: opts.palette, direction: opts.direction, scale: 1 }
   const headingTo = (a: { x: number, y: number }, b: { x: number, y: number }) => Math.atan2(b.x - a.x, -(b.y - a.y))
   // connections grow toward the next node (arriving ~1s before its judgement,
   // like Cytoid's DragLineElement) and retract behind it after the source is
@@ -78,15 +82,15 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
     const dx = b.x - a.x
     const dy = b.y - a.y
     const length = Math.hypot(dx, dy)
-    const template = chainLink({ length, t: Math.max(0, t - growStart) }, createContext(headKind, base))
+    const template = chainLink({ length: length / safeScale, t: Math.max(0, t - growStart) }, createContext(headKind, base), opts.skin)
     if (!template)
       continue
-    const half = 16 * 128 * opts.scale
+    const half = 16 * 128 * safeScale
     drawScene(ctx, {
       type: 'group',
       transform: { x: a.x, y: a.y, rotate: Math.atan2(-dx, dy) },
       clip: { type: 'rect', x: -half, y: trail * length, w: half * 2, h: (lead - trail) * length },
-      children: [template],
+      children: [{ type: 'group', transform: { scale: safeScale }, children: [template] }],
     })
   }
   const focus = focusHead ? 0 : 1
@@ -96,12 +100,13 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
     const hit = hits[i]!
     ctx.save()
     ctx.translate(n.x, n.y)
+    ctx.scale(safeScale, safeScale)
     if (t < hit) {
       // context nodes enter over their own windows; the focus fills the approach
       const win = i === focus ? 1.5 : 1.2
       const p = clamp01((t - (hit - win)) / win)
       if (p > 0)
-        drawScene(ctx, renderNote(kind, { phase: 'enter', p }, createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) }), { judgement: false }))
+        drawScene(ctx, renderNote(kind, { phase: 'enter', p, t: t - (hit - win) }, createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) }), { judgement: false, skin: opts.skin }))
     }
     else if (t - hit <= clearDur + lateOf(i)) {
       const since = t - hit
@@ -114,7 +119,7 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
         : since < lateOf(i)
           ? { phase: 'exit', t: since }
           : { phase: 'miss', t: since - lateOf(i), since }
-      drawScene(ctx, renderNote(kind, state, nctx, { judgement: opts.judgement }))
+      drawScene(ctx, renderNote(kind, state, nctx, { judgement: opts.judgement, timing: !!opts.timing, skin: opts.skin }))
     }
     ctx.restore()
   }
@@ -131,7 +136,7 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
         const followCtx = click
           ? { ...createContext(followKind, { ...base, heading: headingTo(a, b) }), palette: opts.palette.family('click', opts.direction) }
           : createContext(followKind, { ...base, heading: headingTo(a, b) })
-        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, kind: followKind, ctx: followCtx }
+        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, kind: followKind, ctx: followCtx, activeT: t - hits[0]! }
       })()
     : null
   drawNode(1)
@@ -139,7 +144,8 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
   if (follow) {
     ctx.save()
     ctx.translate(follow.x, follow.y)
-    drawScene(ctx, renderNote(follow.kind, { phase: 'enter', p: 1 }, follow.ctx, { judgement: false }))
+    ctx.scale(safeScale, safeScale)
+    drawScene(ctx, renderNote(follow.kind, { phase: 'active', t: follow.activeT }, follow.ctx, { judgement: false, skin: opts.skin }))
     ctx.restore()
   }
   drawNode(0)

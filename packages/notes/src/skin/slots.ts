@@ -11,10 +11,15 @@ for (const kind of NOTE_KINDS) {
   add('enter', 'enter', kind.startsWith('drop-') ? 'loop' : 'normalized', noteTiming.enter)
   for (const grade of ['perfect', 'great', 'good', 'bad'] as const) add(`clear:${grade}`, `clear-${grade}`, 'once', noteTiming.clear[grade])
   add('miss', 'miss', 'once', noteTiming.clear.miss)
-  if (!kind.startsWith('drop-')) {
-    const curve = kind === 'hold' || kind === 'long-hold' ? noteTiming.exit.holdHead : kind.endsWith('child') ? noteTiming.exit.dragChild : noteTiming.exit.tap
-    add('exit', 'exit', 'once', curve.duration)
-  }
+  // Every kind exits — drops ride their fade past the scanline (the fade IS the miss).
+  const curve = kind.startsWith('drop-')
+    ? noteTiming.exit.drop
+    : kind === 'hold' || kind === 'long-hold'
+      ? noteTiming.exit.holdHead
+      : kind.endsWith('child')
+        ? noteTiming.exit.dragChild
+        : noteTiming.exit.tap
+  add('exit', 'exit', 'once', curve.duration)
   if (kind === 'drag-head' || kind === 'click-drag-head') {
     add('active', 'active', 'loop', noteTiming.activeLoop)
     add('chainLink', 'chain-link', 'loop', noteTiming.chainLinkLoop)

@@ -1,4 +1,4 @@
-import type { PaletteOptions } from '@cytoid/notes'
+import type { PaletteOptions, SkinMeta } from '@cytoid/notes'
 import { FAMILIES, GRADES } from '@cytoid/notes'
 import { createPalette } from '@cytoid/skin-flat'
 import { computed, ref, watch } from 'vue'
@@ -52,10 +52,80 @@ export function validatePalette(value: unknown): PaletteOptions {
   }
   return result
 }
+export function encodePaletteQuery(opts: PaletteOptions): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(opts))
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++)
+    binary += String.fromCharCode(bytes[i]!)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function decodePaletteQuery(encoded: string): PaletteOptions | null {
+  try {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/')
+    const pad = padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4))
+    const binary = atob(padded + pad)
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0))
+    return validatePalette(JSON.parse(new TextDecoder().decode(bytes)))
+  }
+  catch {
+    return null
+  }
+}
+
+/** `meta` is an opaque JSON object in the schema, so every nested value is narrowed before use. */
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+export function paletteOptionsFromSkinMeta(meta?: SkinMeta | null): PaletteOptions | null {
+  const mp = record(meta?.palette)
+  const metaGrades = record(meta?.grades)
+  const mpGrades = record(mp?.grade)
+  const rawGrades: Record<string, unknown> = { ...metaGrades, ...mpGrades }
+  if (!mp && Object.keys(rawGrades).length === 0)
+    return null
+  const out: PaletteOptions = {}
+  if (typeof mp?.ring === 'string' && hex.test(mp.ring))
+    out.ring = mp.ring
+  const hue = record(mp?.hue)
+  if (hue) {
+    const families: NonNullable<PaletteOptions['families']> = {}
+    for (const family of FAMILIES) {
+      const pair = record(hue[family])
+      const up = finiteNumber(pair?.up)
+      const down = finiteNumber(pair?.down)
+      if (up !== null && down !== null)
+        families[family] = { up, down }
+    }
+    if (Object.keys(families).length > 0)
+      out.families = families
+  }
+  const grades: NonNullable<PaletteOptions['grades']> = {}
+  for (const g of GRADES) {
+    const c = rawGrades[g]
+    if (typeof c === 'string' && hex.test(c))
+      grades[g] = c
+  }
+  if (Object.keys(grades).length > 0)
+    out.grades = grades
+  return Object.keys(out).length > 0 ? out : null
+}
+
 function restore(): PaletteOptions {
   try {
     if (import.meta.server)
       return {}
+    const param = new URLSearchParams(window.location.search).get('palette')
+    if (param) {
+      const decoded = decodePaletteQuery(param)
+      if (decoded)
+        return decoded
+    }
     return validatePalette(JSON.parse(localStorage.getItem(key) || '{}'))
   }
   catch { return {} }
