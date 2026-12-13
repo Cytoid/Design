@@ -5,7 +5,9 @@ export default defineNuxtConfig({
   // workspace packages are consumed from TypeScript source
   // (vite alias for runtime, tsconfig paths for types)
   alias: {
+    '@cytoid/skin-orbit/skin.json': fileURLToPath(new URL('./packages/skin-orbit/src/orbit.skin.json', import.meta.url)),
     '@cytoid/skin-classic/skin.json': fileURLToPath(new URL('./packages/skin-classic/src/classic.skin.json', import.meta.url)),
+    '@cytoid/skin-orbit': fileURLToPath(new URL('./packages/skin-orbit/src/index.ts', import.meta.url)),
     '@cytoid/skin-classic': fileURLToPath(new URL('./packages/skin-classic/src/index.ts', import.meta.url)),
     '@cytoid/skin-flat/skin.json': fileURLToPath(new URL('./packages/skin-flat/src/flat.skin.json', import.meta.url)),
     '@cytoid/skin-flat': fileURLToPath(new URL('./packages/skin-flat/src/index.ts', import.meta.url)),
@@ -18,7 +20,9 @@ export default defineNuxtConfig({
       compilerOptions: {
         paths: {
           '@cytoid/notes': ['../packages/notes/src/index.ts'],
+          '@cytoid/skin-orbit': ['../packages/skin-orbit/src/index.ts'],
           '@cytoid/skin-classic': ['../packages/skin-classic/src/index.ts'],
+          '@cytoid/skin-orbit/skin.json': ['../packages/skin-orbit/src/orbit.skin.json'],
           '@cytoid/skin-classic/skin.json': ['../packages/skin-classic/src/classic.skin.json'],
           '@cytoid/skin-flat': ['../packages/skin-flat/src/index.ts'],
           '@cytoid/skin-flat/skin.json': ['../packages/skin-flat/src/flat.skin.json'],

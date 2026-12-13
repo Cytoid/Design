@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as orbitDesigns, orbitSkin } from '@cytoid/skin-orbit'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'orbit',
+    name: 'Orbit',
+    tagline: 'Planets and orbital motion',
+    description: 'A moon travels along the rim toward its hit position. A single orbit marks Hold, crossing orbits mark Long Hold, and small stars spiral away on impact.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Space', 'Orbit'],
+    status: 'available',
+    builtin: {
+      document: orbitSkin,
+      compiled: orbitDesigns,
     },
   },
 ]
