@@ -128,13 +128,18 @@ function banner(w: number, color: SkinColorBinding): Shape[] {
   return [polygon([[-w - 0.4, -0.77], [w + 0.3, -0.91], [w, 0.82], [-w - 0.16, 0.91]], ink), polygon([[-w - 0.41, 1], [w + 0.33, 0.78], [w - 0.2, 0.97]], color), { type: 'rect', x: w + 0.1, y: -0.61, w: 0.77, h: 0.77, fill: seal }, { type: 'rect', x: w + 0.27, y: -0.44, w: 0.41, h: 0.41, stroke: paper, strokeWidth: 0.08 }]
 }
 
+// Quantize computed coordinates to avoid platform-specific last digits in JSON.
+function coordinate(n: number): number {
+  return Math.round(n * 1e6) / 1e6
+}
+
 // Two uneven contours taper together near the dry end of the brush.
 function brush(r: number, width: number, fill: SkinColorBinding, sweep: number): Shape {
   const edge = (sign: number) => Array.from({ length: 38 }, (_, i) => {
     const p = i / 37
     const a = -1.1 + p * sweep
     const distance = r + sign * width * (1 - p * 0.88) * (1 + 0.11 * Math.sin(17 * i)) + 0.014 * Math.cos(4 * i)
-    return [Math.sin(a) * distance, -Math.cos(a) * distance]
+    return [coordinate(Math.sin(a) * distance), coordinate(-Math.cos(a) * distance)]
   })
   return polygon([...edge(1), ...edge(-1).reverse()], fill)
 }
@@ -183,7 +188,7 @@ function burst(drop: boolean, perfect: boolean): AnimationDraft {
     tracks: { fade: ramp(1, 0, 0.77), fly: ramp(-0.64, -1.72, 0.6), shrink: ramp(1, 0.04, 0.72) },
     properties: { opacity: track('fade'), transform: { scale: radius, scaleY: drop ? 0.16 : 1 } },
     layers: around(perfect ? 9 : 5, i => ({ type: 'group', transform: { y: track('fly'), scale: track('shrink') }, children: [
-      dot(0.15 + 0.054 * Math.sin(i * 7), 'theme:300', 0, 0.18 * Math.sin(i * 9)),
+      dot(coordinate(0.15 + 0.054 * Math.sin(i * 7)), 'theme:300', 0, coordinate(0.18 * Math.sin(i * 9))),
       dot(0.058, paper, 0.11, -0.3),
       dot(0.035, 'theme:400', -0.12, -0.42),
       polygon([[-0.11, 0], [0.11, 0], [0, 0.48]], 'theme:300'),
