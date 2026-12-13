@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "paths": {
+      "@cytoid/notes": [
+        "../notes/src/index.ts"
+      ],
+      "@cytoid/skin-bloom": [
+        "../skin-bloom/src/index.ts"
+      ],
+      "@cytoid/design-tools": [
+        "../design-tools/src/index.ts"
+      ],
+      "@cytoid/design-tools/authoring": [
+        "../design-tools/src/authoring.ts"
+      ]
+    },
+    "resolveJsonModule": true,
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src",
+    "scripts",
+    "test"
+  ]
+}

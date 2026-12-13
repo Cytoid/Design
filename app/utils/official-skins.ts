@@ -1,4 +1,5 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
+import { designs as bloomDesigns, bloomSkin } from '@cytoid/skin-bloom'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'bloom',
+    name: 'Bloom',
+    tagline: 'Petals opening on the beat',
+    description: 'Five petals open around a pollen center. Leafy vines connect drag notes, while petals drift away on each successful hit.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Flowers', 'Garden'],
+    status: 'available',
+    builtin: {
+      document: bloomSkin,
+      compiled: bloomDesigns,
     },
   },
 ]
