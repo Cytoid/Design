@@ -119,7 +119,7 @@ const SLOT_ROWS: SlotRow[] = [
   { slot: 'body', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'parametric body; long hold spans top..bottom; hold:body gets no HoldDuration, so duration and remaining read 0' },
   { slot: 'press', kinds: 'hold, long-hold', mode: 'once', clock: `${t.holdPress} s`, notes: 'press-in when the hold starts, drawn on the head mesh' },
   { slot: 'loopUnder', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'under the head while holding, on the head mesh' },
-  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'skipped by the Cytoid Skin Runtime — there is no sink for it' },
+  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'over the head while holding, on the head mesh after press' },
   { slot: 'progress', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'progress indicator, drawn below the head' },
   { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; the Cytoid Skin Runtime draws drag-head:active only — click-drag chains use the engine-drawn drag indicator' },
   { slot: 'chainLink', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.chainLinkLoop} s`, notes: 'periodic template from the source note toward the next node, spanning `length`' },
@@ -635,17 +635,14 @@ const FILES = [
                 (<code class="text-default">image-non-fx</code>).
               </li>
               <li>
-                <b class="text-default">Three slot paths are never drawn.</b> <code class="text-default">hold:loopOver</code> and
-                <code class="text-default">long-hold:loopOver</code> have no sink in the Cytoid Skin Runtime: <code class="text-default">loopUnder</code> and
-                <code class="text-default">press</code> compose on the head mesh and <code class="text-default">progress</code> draws below the
-                heads (<code class="text-default">unrendered-slot</code>). <code class="text-default">click-drag-head:active</code> is never
-                queried either — only <code class="text-default">drag-head:active</code> is drawn, and click-drag chains use the engine-drawn
+                <b class="text-default">One slot path is never drawn.</b> <code class="text-default">click-drag-head:active</code> is never
+                queried — only <code class="text-default">drag-head:active</code> is drawn, and click-drag chains use the engine-drawn
                 drag indicator (<code class="text-default">unrendered-slot</code>).
               </li>
               <li>
                 <b class="text-default">Hold layers paint in a fixed order.</b> The hold line (<code class="text-default">body</code>) comes
-                first, the <code class="text-default">progress</code> ring below the heads, then <code class="text-default">loopUnder</code> and
-                <code class="text-default">press</code> on the head mesh. A slot cannot reorder itself.
+                first, the <code class="text-default">progress</code> ring below the heads, then <code class="text-default">loopUnder</code>,
+                <code class="text-default">press</code> and <code class="text-default">loopOver</code> on the head mesh. A slot cannot reorder itself.
               </li>
               <li>
                 <b class="text-default"><code>hold:body</code> gets no hold duration.</b> The Cytoid Skin Runtime passes

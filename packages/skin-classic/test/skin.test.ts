@@ -281,7 +281,7 @@ describe('skin document', () => {
 
   it('leaves the runtime-unrendered slots intentionally unbound', () => {
     const diagnosis = diagnoseSkin(classicSkin)
-    for (const slot of ['click-drag-head:active', 'hold:loopOver', 'long-hold:loopOver'])
+    for (const slot of ['click-drag-head:active'])
       expect(classicSkin.slots[slot], slot).toBeUndefined()
     expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
   })
