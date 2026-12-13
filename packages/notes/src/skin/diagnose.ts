@@ -551,25 +551,18 @@ export function diagnoseSkin(json: unknown): SkinDiagnosis {
       }
     }
 
-    // Drop miss deprecation & Classic-only miss notice
-    if (Object.hasOwn(skin.slots, `${kind}:miss`)) {
-      if ((kind === 'drop-click' || kind === 'drop-drag') && !Object.hasOwn(skin.slots, `${kind}:exit`)) {
-        warnings.push({
-          code: 'drop-exit-contract',
-          severity: 'warning',
-          slot: `${kind}:miss`,
-          message: `${kind}: the Cytoid skin standard replaces drop miss clips with ${kind}:exit (0.15s fade while riding past the scanline).`,
-        })
-      }
-      else {
-        warnings.push({
-          code: 'miss-classic-only',
-          severity: 'info',
-          slot: `${kind}:miss`,
-          animation: skin.slots[`${kind}:miss`]!.animation,
-          message: `${kind}:miss is retained for Classic skins; the Cytoid Skin Runtime Flat renderer owns miss visuals via ${kind}:exit + ${kind}:feedback:judgement:miss and does not play ${kind}:miss.`,
-        })
-      }
+    // Drop miss deprecation: the exit fade replaces the miss clip on drop kinds.
+    if (
+      (kind === 'drop-click' || kind === 'drop-drag')
+      && Object.hasOwn(skin.slots, `${kind}:miss`)
+      && !Object.hasOwn(skin.slots, `${kind}:exit`)
+    ) {
+      warnings.push({
+        code: 'drop-exit-contract',
+        severity: 'warning',
+        slot: `${kind}:miss`,
+        message: `${kind}: the Cytoid skin standard replaces drop miss clips with ${kind}:exit (0.15s fade while riding past the scanline).`,
+      })
     }
 
     // Feedback slots per (kind, view)

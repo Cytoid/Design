@@ -337,22 +337,21 @@ describe('diagnoseSkin', () => {
     expect(pressDiagnosis.warnings.filter(w => w.code.startsWith('blend-add')).map(w => [w.code, w.slot, w.severity])).toEqual([['blend-add', 'hold:press', 'info']])
   })
 
-  it('keeps Classic-only <kind>:miss as info and the drop exit contract as a warning', () => {
+  it('leaves a bound <kind>:miss quiet and keeps the drop exit contract as a warning', () => {
     const skin = baseSkin()
+    skin.slots['click:exit'] = { animation: 'pulse' }
     skin.slots['click:miss'] = { animation: 'pulse' }
     skin.slots['hold:miss'] = { animation: 'pulse' }
     const diagnosis = diagnoseSkin(skin)
     expect(diagnosis.errors).toEqual([])
-    const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
-    expect(notices.map(w => w.slot).sort()).toEqual(['click:miss', 'hold:miss'])
-    expect(notices.every(w => w.severity === 'info')).toBe(true)
+    expect(diagnosis.warnings).toEqual([])
 
     const drop = baseSkin()
     drop.slots['drop-click:miss'] = { animation: 'pulse' }
     const dropDiagnosis = diagnoseSkin(drop)
     expect(dropDiagnosis.errors).toEqual([])
     expect(codes(dropDiagnosis.warnings)).toContain('drop-exit-contract')
-    expect(codes(dropDiagnosis.warnings)).not.toContain('miss-classic-only')
+    expect(dropDiagnosis.warnings.filter(w => w.slot?.endsWith(':miss')).map(w => w.code)).toEqual(['drop-exit-contract'])
   })
 
   it('reports a drop miss clip without the standard exit ride', () => {
@@ -398,20 +397,20 @@ describe('diagnoseSkin: Classic skin document', () => {
     expect(diagnosis.stats.usesCurvedDash).toBe(false)
   })
 
-  it('binds the Classic-only miss effect on every non-drop kind', async () => {
+  it('binds the miss effect on every non-drop kind without a notice', async () => {
     const diagnosis = diagnoseSkin(await classicDocument())
-    const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
-    const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
-    expect(notices.map(w => w.slot).sort()).toEqual(nonDrop.map(kind => `${kind}:miss`).sort())
-    expect(notices.every(w => w.severity === 'info')).toBe(true)
-
-    // drops ride their own exit fade instead of a Classic-only miss clip
     const slots = diagnosis.skin!.slots
+    const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
+    for (const kind of nonDrop)
+      expect(slots[`${kind}:miss`], `${kind}:miss`).toBeDefined()
+
+    // drops ride their own exit fade instead of a miss clip
     for (const kind of ['drop-click', 'drop-drag'] as const) {
       expect(slots[`${kind}:miss`], `${kind}:miss`).toBeUndefined()
       expect(slots[`${kind}:exit`], `${kind}:exit`).toBeDefined()
     }
     expect(codes(diagnosis.warnings)).not.toContain('drop-exit-contract')
+    expect(diagnosis.warnings.filter(w => w.slot?.endsWith(':miss'))).toEqual([])
   })
 
   it('leaves the runtime-unrendered slots unbound and the hold body duration-free', async () => {

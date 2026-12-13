@@ -262,12 +262,12 @@ describe('skin document', () => {
     expect(diagnosis.stats.usesCurvedDash).toBe(false)
   })
 
-  it('binds the Classic-only miss effect on all eight non-drop kinds', () => {
+  it('binds the miss effect on all eight non-drop kinds without a notice', () => {
     const diagnosis = diagnoseSkin(classicSkin)
-    const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
     const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
-    expect(notices.map(w => w.slot).sort()).toEqual(nonDrop.map(kind => `${kind}:miss`).sort())
-    expect(notices.every(w => w.severity === 'info')).toBe(true)
+    for (const kind of nonDrop)
+      expect(classicSkin.slots[`${kind}:miss`], `${kind}:miss`).toBeDefined()
+    expect(diagnosis.warnings.filter(w => w.slot?.endsWith(':miss'))).toEqual([])
   })
 
   it('lets the drop kinds ride their exit fade instead of a miss effect', () => {

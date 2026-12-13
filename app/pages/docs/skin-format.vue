@@ -114,7 +114,7 @@ const SLOT_ROWS: SlotRow[] = [
   { slot: 'clear:great', kinds: 'all', mode: 'once', clock: `${t.clear.great} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:good', kinds: 'all', mode: 'once', clock: `${t.clear.good} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:bad', kinds: 'all', mode: 'once', clock: `${t.clear.bad} s`, notes: 'hit effect, grade palette' },
-  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'retained for Classic skins; the Cytoid Skin Runtime Flat renderer draws miss visuals through exit + feedback:judgement:miss and never plays this clip' },
+  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'miss effect on a note that passes unjudged; drop kinds express the miss through exit instead' },
   { slot: 'exit', kinds: 'all', mode: 'once', clock: `tap ${t.exit.tap.duration} s · hold head ${t.exit.holdHead.duration} s · drag child ${t.exit.dragChild.duration} s · drop ${t.exit.drop.duration} s`, notes: 'unjudged note past the scanline; drops ride past the line by up to `exit.drop.travel` before the fade ends' },
   { slot: 'body', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'parametric body; long hold spans top..bottom; hold:body gets no HoldDuration, so duration and remaining read 0' },
   { slot: 'press', kinds: 'hold, long-hold', mode: 'once', clock: `${t.holdPress} s`, notes: 'press-in when the hold starts, drawn on the head mesh' },
@@ -601,10 +601,7 @@ const FILES = [
             compresses the exit clock so the ride and the fade finish together.
           </p>
           <p class="mt-3 max-w-3xl text-xs text-muted leading-relaxed">
-            On every other kind <code class="text-default">&lt;kind&gt;:miss</code> is Classic-only: the Cytoid Skin Runtime Flat renderer draws misses
-            through <code class="text-default">&lt;kind&gt;:exit</code> plus
-            <code class="text-default">&lt;kind&gt;:feedback:judgement:miss</code>, and never plays
-            <code class="text-default">&lt;kind&gt;:miss</code> (<code class="text-default">miss-classic-only</code>). Any unbound slot renders
+            <code class="text-default">&lt;kind&gt;:miss</code> is the miss effect on every kind. Any unbound slot renders
             transparent, so a kind that defines <code class="text-default">enter</code> should also bind
             <code class="text-default">&lt;kind&gt;:exit</code> — otherwise the note disappears once it passes the scanline
             (<code class="text-default">unbound-exit</code>). The same applies to a hold kind that binds neither
