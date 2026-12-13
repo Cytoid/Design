@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as porcelainDesigns, porcelainSkin } from '@cytoid/skin-porcelain'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'porcelain',
+    name: 'Porcelain',
+    tagline: 'Painted petals and gold seams',
+    description: 'Ivory glaze frames radial flower motifs in the chart colors. A gold seam crosses the rim and the petals separate into small gilded fragments on a hit.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Ceramic', 'Floral'],
+    status: 'available',
+    builtin: {
+      document: porcelainSkin,
+      compiled: porcelainDesigns,
     },
   },
 ]
