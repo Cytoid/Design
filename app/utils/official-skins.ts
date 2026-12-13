@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as glassDesigns, glassSkin } from '@cytoid/skin-glass'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'glass',
+    name: 'Glass',
+    tagline: 'Intersecting panes of printed color',
+    description: 'Moving panes produce sharply cut lenses and colored intersections. The panes align at the beat and separate along the poster grid on a hit.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Poster', 'Glass'],
+    status: 'available',
+    builtin: {
+      document: glassSkin,
+      compiled: glassDesigns,
     },
   },
 ]
