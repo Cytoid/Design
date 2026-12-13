@@ -113,8 +113,6 @@ function supportsAdditiveSink(path: string): boolean {
 
 /** Slots registered in the schema v2 contract but skipped / never queried by the Cytoid Skin Runtime. */
 function unrenderedSlotReason(kind: NoteKind, path: string): string | null {
-  if ((kind === 'hold' || kind === 'long-hold') && path === 'loopOver')
-    return `${kind}:loopOver is skipped by the Cytoid Skin Runtime (no equivalent sink; loopUnder + press draw on the head mesh and progress draws below heads).`
   if (kind === 'click-drag-head' && path === 'active')
     return 'click-drag-head:active is never rendered by the Cytoid Skin Runtime (only drag-head:active is drawn; click-drag chains use the engine-drawn FlatDragIndicator).'
   return null
