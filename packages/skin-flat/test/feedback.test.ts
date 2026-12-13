@@ -22,7 +22,7 @@ describe('three skin feedback modes', () => {
           for (const u of [0, 0.03, 0.1, 0.2, 0.4, 0.6, 0.8, 1]) {
             const t = judgementClips[grade].duration * u
             const expected: SceneNode = { type: 'group', transform: judgementOffset(ctx), children: [judgementClips[grade].draw(t, ctx)] }
-            expect(png(designs.click.feedback.judgement[grade].draw(t, ctx)).equals(png(expected)), `${grade} scale=${scale} u=${u}`).toBe(true)
+            expect(png(designs.click.feedback.judgement[grade]!.draw(t, ctx)).equals(png(expected)), `${grade} scale=${scale} u=${u}`).toBe(true)
           }
         }
       }
@@ -37,8 +37,8 @@ describe('three skin feedback modes', () => {
           const judge = judgementClips[grade].draw(t, ctx)
           const alone = renderTiming(timing, grade, t, ctx, 'centre')
           const combined: SceneNode = { type: 'group', children: [judge, renderTiming(timing, grade, t, ctx, 'stacked')] }
-          expect(png(designs.click.feedback.timing[grade][timing].draw(t, ctx)).equals(png(alone)), `timing ${u}`).toBe(true)
-          expect(png(designs.click.feedback.combined[grade][timing].draw(t, ctx)).equals(png(combined)), `combined ${u}`).toBe(true)
+          expect(png(designs.click.feedback.timing[grade]![timing]!.draw(t, ctx)).equals(png(alone)), `timing ${u}`).toBe(true)
+          expect(png(designs.click.feedback.combined[grade]![timing]!.draw(t, ctx)).equals(png(combined)), `combined ${u}`).toBe(true)
         }
       })
     }
@@ -83,10 +83,10 @@ describe('three skin feedback modes', () => {
     const clickCtx = createContext('click')
     const lift = -DROP_LIFT * ctx.unit
     const u = 0.45
-    const click = designs.click.feedback.judgement.perfect
+    const click = designs.click.feedback.judgement.perfect!
     const clickBounds = bounds(click.draw(u * click.duration, clickCtx))!
     for (const kind of ['drop-click', 'drop-drag'] as const) {
-      const drop = designs[kind].feedback.judgement.perfect
+      const drop = designs[kind].feedback.judgement.perfect!
       const dropBounds = bounds(drop.draw(u * drop.duration, ctx))!
       expect(dropBounds[1]).toBeCloseTo(clickBounds[1] - lift, 3)
       // drops also drop the underline — the bottom sits above the shifted
@@ -95,17 +95,17 @@ describe('three skin feedback modes', () => {
       expect(dropBounds[3]).toBeGreaterThan(clickBounds[1] - lift)
     }
     // Combined: text above, label sunk clear of the capsule's bottom band.
-    const dropCombined = designs['drop-click'].feedback.combined.great.fast
-    const clickCombined = designs.click.feedback.combined.great.fast
+    const dropCombined = designs['drop-click'].feedback.combined.great!.fast!
+    const clickCombined = designs.click.feedback.combined.great!.fast!
     const dropCombinedBounds = bounds(dropCombined.draw(u * dropCombined.duration, ctx))!
     const clickCombinedBounds = bounds(clickCombined.draw(u * clickCombined.duration, clickCtx))!
     expect(dropCombinedBounds[1]).toBeCloseTo(clickCombinedBounds[1] - lift, 3)
     expect(dropCombinedBounds[3]).toBeCloseTo(clickCombinedBounds[3] + DROP_STACK_SINK * ctx.unit, 3)
     // A standalone FAST / SLOW takes the same lift on drops.
-    const clickTiming = designs.click.feedback.timing.great.fast
+    const clickTiming = designs.click.feedback.timing.great!.fast!
     const clickTimingBounds = bounds(clickTiming.draw(u * clickTiming.duration, clickCtx))!
     for (const kind of ['drop-click', 'drop-drag'] as const) {
-      const dropTiming = designs[kind].feedback.timing.great.fast
+      const dropTiming = designs[kind].feedback.timing.great!.fast!
       const dropTimingBounds = bounds(dropTiming.draw(u * dropTiming.duration, ctx))!
       expect(dropTimingBounds[1]).toBeCloseTo(clickTimingBounds[1] - lift, 3)
       expect(dropTimingBounds[3]).toBeCloseTo(clickTimingBounds[3] - lift, 3)
@@ -128,7 +128,7 @@ describe('three skin feedback modes', () => {
       expect(png(actual)).toEqual(png({ type: 'rect', x: -3, y: -2, w: 6, h: 4, fill: '#ff0000' }))
       const manifest = await bake({ appearance: flat, skin: selected, outDir: root, kinds: ['click'], directions: [], fps: 1, frames: false, progressFrames: 2 })
       expect(manifest.format).toBe('cytoid-notes/frames@2')
-      const entry = manifest.feedback.click!.combined.great!.fast
+      const entry = manifest.feedback.click!.combined.great!.fast!
       const expected = rasterize({ type: 'group', children: [actual, { type: 'group', transform: { x: entry.width }, children: [actual] }] }, entry.width * 2, entry.height, entry.width / 2, entry.height / 2)
       expect(await readFile(join(root, entry.sheet.file))).toEqual(expected)
     }
@@ -138,13 +138,14 @@ describe('three skin feedback modes', () => {
     }
   })
 
-  it('validates feedback slots and falls back by whole mode', () => {
+  it('omits unbound feedback slots and renders transparent, while rejecting unknown slots', () => {
     const skin = parseSkin(flatSkin)
     delete skin.slots['click:feedback:combined:great:fast']
-    expect(() => compileSkin(skin)).toThrow(/feedback:combined.*missing required/)
-    expect(compileSkin(skin, designs).click.feedback.combined).toBe(designs.click.feedback.combined)
+    const compiled = compileSkin(skin)
+    expect(compiled.click.feedback.combined.great?.fast).toBeUndefined()
+    expect(renderFeedback('great', 'fast', 0.2, createContext('click'), compiled)).toBeNull()
     skin.slots['click:feedback:timing:perfect:fast'] = { animation: flatSkin.slots['click:feedback:judgement:perfect']!.animation }
-    expect(() => compileSkin(skin, designs)).toThrow(/unknown slot/)
+    expect(() => compileSkin(skin)).toThrow(/unknown slot/)
   })
 })
 

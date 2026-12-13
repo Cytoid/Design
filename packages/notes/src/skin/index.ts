@@ -30,9 +30,9 @@ export type {
 } from './schema'
 export { allFeedbackBindings, feedbackBindings, slotProgress, slotRegistry } from './slots'
 
-/** Incomplete kinds may inherit an explicitly supplied fallback. */
-export function loadSkin(json: unknown, fallback?: NoteSkin): NoteSkin {
-  return compileSkin(json, fallback)
+/** Compile a skin document directly; unbound slots render transparent. */
+export function loadSkin(json: unknown): NoteSkin {
+  return compileSkin(json)
 }
 
 export type { FeedbackBinding, SlotContract } from './slots'

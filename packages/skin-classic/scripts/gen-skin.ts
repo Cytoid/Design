@@ -557,7 +557,7 @@ export function buildClassicSkin(): Skin {
   skin.bind('click:exit', classicHoldExitClip(clickEnter, 'Classic Click exit: stays fixed on enter(1) until miss (no late fade).'))
   skin.bind('click:miss', tapMiss)
 
-  // Click Drag Head (`click-drag-head:active` intentionally unbound per PR #110 runtime)
+  // Click Drag Head (`click-drag-head:active` intentionally unbound per the Cytoid Skin Runtime)
   const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickDragHeadEnterClip())
   bindClears('click-drag-head', tapClear)
   skin.bind('click-drag-head:exit', classicHoldExitClip(clickDragHeadEnter, 'Classic Click Drag Head exit: stays fixed on enter(1) until miss.'))
@@ -628,7 +628,7 @@ export function buildClassicSkin(): Skin {
 if (import.meta.url === `file://${argv[1]}`) {
   const skin = buildClassicSkin()
   compileSkin(skin)
-  const diag = diagnoseSkin(skin, { fallback: false })
+  const diag = diagnoseSkin(skin)
   const hardWarnings = diag.warnings.filter(w => w.severity === 'warning')
   if (!diag.valid || hardWarnings.length > 0) {
     console.error('Classic skin diagnostics failed:', { errors: diag.errors, warnings: hardWarnings })

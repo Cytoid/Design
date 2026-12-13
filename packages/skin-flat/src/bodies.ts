@@ -8,11 +8,11 @@ export function holdDashPeriod(ctx: DrawContext): number {
 }
 
 export function holdBody(options: HoldBodyOptions, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin.hold.body!.draw(options, ctx)
+  return skin.hold.body?.draw(options, ctx) ?? { type: 'group', children: [] }
 }
 
 export function longHoldBody(options: LongHoldBodyOptions, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin['long-hold'].body!.draw(options, ctx)
+  return skin['long-hold'].body?.draw(options, ctx) ?? { type: 'group', children: [] }
 }
 
 /**

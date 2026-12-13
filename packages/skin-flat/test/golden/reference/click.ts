@@ -245,7 +245,7 @@ export const clickDragHead: Omit<NoteDesign, 'feedback'> = {
   ...click,
   kind: 'click-drag-head',
   enter: {
-    ...click.enter,
+    ...click.enter!,
     note: 'Experiment: identical to click, no arrow — the chain alone marks the drag start.',
   },
   active: {
@@ -254,6 +254,6 @@ export const clickDragHead: Omit<NoteDesign, 'feedback'> = {
     duration: 0,
     note: 'Triggered click-drag head: the enter animation held at its hit pose (sampled at p 1, period 0).',
     // the nested animation instance draws inside a bare group wrapper
-    draw: (_x, ctx) => ({ type: 'group', children: [click.enter.draw(1, ctx)] }),
+    draw: (_x, ctx) => ({ type: 'group', children: [click.enter!.draw(1, ctx)] }),
   },
 }

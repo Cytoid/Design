@@ -21,7 +21,7 @@ rowsK.forEach((kind, r) => {
       nodes.push(holdBody({ length: cell * 0.9, progress: 0, appear: p }, ctx))
     if (kind === 'long-hold')
       nodes.push(longHoldBody({ top: cell * 0.8, bottom: cell * 0.5, progress: 0, appear: p }, ctx))
-    nodes.push(designs[kind].enter.draw(p, ctx))
+    nodes.push(designs[kind].enter!.draw(p, ctx))
     parts.push(`<g transform="translate(${cx} ${cy})">${nodes.map(toSVGMarkup).join('')}</g>`)
     parts.push(`<text x="${i * cell + 6}" y="${r * cell * 1.6 + 14}" fill="#666" font-size="11" font-family="monospace">${kind} ${p.toFixed(2)}</text>`)
   }

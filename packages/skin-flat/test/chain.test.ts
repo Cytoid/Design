@@ -1,6 +1,6 @@
 import { bake } from '@cytoid/design-tools'
 import { compileSkin, parseSkin } from '@cytoid/notes'
-import { chainLink, createContext, designs, flat, flatSkin } from '@cytoid/skin-flat'
+import { chainLink, createContext, flat, flatSkin } from '@cytoid/skin-flat'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('chain-link slots', () => {
@@ -35,14 +35,15 @@ describe('chain-link slots', () => {
     expect(line.strokeWidth).toBeCloseTo(64 * 0.0811, 3)
   })
 
-  it('requires the slot on both chain kinds and applies whole-kind fallback', () => {
+  it('omits unbound chainLink slots and renders transparent', () => {
     const skin = parseSkin(flatSkin)
     delete skin.slots['drag-head:chainLink']
-    expect(() => compileSkin(skin)).toThrow(/drag-head: missing required slots: chainLink/)
-    expect(compileSkin(skin, designs)['drag-head']).toBe(designs['drag-head'])
+    const compiled = compileSkin(skin)
+    expect(compiled['drag-head'].chainLink).toBeUndefined()
+    expect(chainLink({ length: 200, t: 0 }, createContext('drag-head'), compiled)).toBeNull()
     const other = parseSkin(flatSkin)
     delete other.slots['click-drag-head:chainLink']
-    expect(() => compileSkin(other)).toThrow(/click-drag-head: missing required slots: chainLink/)
+    expect(compileSkin(other)['click-drag-head'].chainLink).toBeUndefined()
   })
 
   it('rejects engine-private window inputs but accepts the length / elapsed contract', () => {

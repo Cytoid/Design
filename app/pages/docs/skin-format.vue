@@ -114,14 +114,14 @@ const SLOT_ROWS: SlotRow[] = [
   { slot: 'clear:great', kinds: 'all', mode: 'once', clock: `${t.clear.great} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:good', kinds: 'all', mode: 'once', clock: `${t.clear.good} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:bad', kinds: 'all', mode: 'once', clock: `${t.clear.bad} s`, notes: 'hit effect, grade palette' },
-  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'retained for Classic skins; the PR #110 Flat runtime draws miss visuals through exit + feedback:judgement:miss and never plays this clip' },
+  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'retained for Classic skins; the Cytoid Skin Runtime Flat renderer draws miss visuals through exit + feedback:judgement:miss and never plays this clip' },
   { slot: 'exit', kinds: 'all', mode: 'once', clock: `tap ${t.exit.tap.duration} s · hold head ${t.exit.holdHead.duration} s · drag child ${t.exit.dragChild.duration} s · drop ${t.exit.drop.duration} s`, notes: 'unjudged note past the scanline; drops ride past the line by up to `exit.drop.travel` before the fade ends' },
   { slot: 'body', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'parametric body; long hold spans top..bottom; hold:body gets no HoldDuration, so duration and remaining read 0' },
   { slot: 'press', kinds: 'hold, long-hold', mode: 'once', clock: `${t.holdPress} s`, notes: 'press-in when the hold starts, drawn on the head mesh' },
   { slot: 'loopUnder', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'under the head while holding, on the head mesh' },
-  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'skipped by the PR #110 runtime — there is no sink for it' },
+  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'skipped by the Cytoid Skin Runtime — there is no sink for it' },
   { slot: 'progress', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'progress indicator, drawn below the head' },
-  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; PR #110 draws drag-head:active only (unbound falls back to enter at p = 1) — click-drag chains use the engine-drawn drag indicator' },
+  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; the Cytoid Skin Runtime draws drag-head:active only — click-drag chains use the engine-drawn drag indicator' },
   { slot: 'chainLink', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.chainLinkLoop} s`, notes: 'periodic template from the source note toward the next node, spanning `length`' },
   { slot: 'feedback:judgement:<grade>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'PERFECT / GREAT / GOOD / BAD / MISS text decoration, 5 slots per kind' },
   { slot: 'feedback:timing:<grade>:<timing>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'FAST / SLOW only, GREAT / GOOD / BAD × fast / slow — 6 slots per kind' },
@@ -156,9 +156,9 @@ const FILES = [
             Quickstart starter kits
           </h2>
           <p class="mt-2 mb-5 max-w-3xl text-sm text-muted leading-relaxed">
-            Three small, complete documents. Each one passes <code class="text-default">parseSkin</code>,
-            <code class="text-default">validateSkin</code> and <code class="text-default">diagnoseSkin</code> with zero errors, so anything
-            you break afterwards is your own edit. Download the archive to edit offline, or load it into the Lab to preview it immediately.
+            Three small, self-contained documents. Each one passes <code class="text-default">parseSkin</code>,
+            <code class="text-default">validateSkin</code> and <code class="text-default">diagnoseSkin</code> with zero errors
+            (unbound slots render transparent), so anything you break afterwards is your own edit. Download the archive to edit offline, or load it into the Lab to preview it immediately.
           </p>
           <div class="grid lg:grid-cols-3 gap-4">
             <article
@@ -199,7 +199,7 @@ const FILES = [
               </div>
 
               <p class="px-5 pb-4 text-[11px] text-dimmed leading-relaxed">
-                {{ template.inherits }}
+                {{ template.scope }}
               </p>
 
               <div class="mt-auto flex flex-wrap gap-2 border-t border-default px-5 py-3.5">
@@ -601,12 +601,12 @@ const FILES = [
             compresses the exit clock so the ride and the fade finish together.
           </p>
           <p class="mt-3 max-w-3xl text-xs text-muted leading-relaxed">
-            On every other kind <code class="text-default">&lt;kind&gt;:miss</code> is Classic-only: the PR #110 Flat runtime draws misses
+            On every other kind <code class="text-default">&lt;kind&gt;:miss</code> is Classic-only: the Cytoid Skin Runtime Flat renderer draws misses
             through <code class="text-default">&lt;kind&gt;:exit</code> plus
             <code class="text-default">&lt;kind&gt;:feedback:judgement:miss</code>, and never plays
-            <code class="text-default">&lt;kind&gt;:miss</code> (<code class="text-default">miss-classic-only</code>). A complete kind should
-            therefore bind <code class="text-default">&lt;kind&gt;:exit</code>: there is no runtime fallback to
-            <code class="text-default">enter(1)</code>, so the note simply disappears once it passes the scanline
+            <code class="text-default">&lt;kind&gt;:miss</code> (<code class="text-default">miss-classic-only</code>). Any unbound slot renders
+            transparent, so a kind that defines <code class="text-default">enter</code> should also bind
+            <code class="text-default">&lt;kind&gt;:exit</code> — otherwise the note disappears once it passes the scanline
             (<code class="text-default">unbound-exit</code>). The same applies to a hold kind that binds neither
             <code class="text-default">press</code> nor <code class="text-default">progress</code> — neither the head nor the progress ring
             is drawn (<code class="text-default">unbound-hold-layers</code>).
@@ -639,7 +639,7 @@ const FILES = [
               </li>
               <li>
                 <b class="text-default">Three slot paths are never drawn.</b> <code class="text-default">hold:loopOver</code> and
-                <code class="text-default">long-hold:loopOver</code> have no sink in PR #110: <code class="text-default">loopUnder</code> and
+                <code class="text-default">long-hold:loopOver</code> have no sink in the Cytoid Skin Runtime: <code class="text-default">loopUnder</code> and
                 <code class="text-default">press</code> compose on the head mesh and <code class="text-default">progress</code> draws below the
                 heads (<code class="text-default">unrendered-slot</code>). <code class="text-default">click-drag-head:active</code> is never
                 queried either — only <code class="text-default">drag-head:active</code> is drawn, and click-drag chains use the engine-drawn
@@ -651,7 +651,7 @@ const FILES = [
                 <code class="text-default">press</code> on the head mesh. A slot cannot reorder itself.
               </li>
               <li>
-                <b class="text-default"><code>hold:body</code> gets no hold duration.</b> PR #110 passes
+                <b class="text-default"><code>hold:body</code> gets no hold duration.</b> The Cytoid Skin Runtime passes
                 <code class="text-default">HoldDuration = null</code> for the short hold body, so <code class="text-default">duration</code> and
                 <code class="text-default">remaining</code> resolve to 0 there; only <code class="text-default">long-hold:body</code> receives
                 the real duration (<code class="text-default">hold-body-duration</code>).
@@ -659,7 +659,7 @@ const FILES = [
               <li>
                 <b class="text-default">Maximum draw depth is {{ MAX_DRAW_DEPTH }}.</b> That is 40 painter stack levels minus 3 reserved
                 for engine wrappers. Exceeding it is a compile-time <b class="text-default">error</b>, not a warning,
-                in PR #110: <code class="text-default">validateSkin</code> and <code class="text-default">diagnoseSkin</code> reject the slot and
+                in the Cytoid Skin Runtime: <code class="text-default">validateSkin</code> and <code class="text-default">diagnoseSkin</code> reject the slot and
                 the skin does not load (<code class="text-default">draw-depth</code>).
               </li>
               <li>
@@ -688,9 +688,8 @@ const FILES = [
               </li>
             </ul>
             <p class="mt-3.5 text-[11px] text-dimmed leading-relaxed">
-              Run <code class="text-default">diagnoseSkin(document, { fallback: true })</code> in the Lab before shipping: warnings are
-              advisory, errors block loading. With <code class="text-default">fallback: false</code> every required slot must be bound by
-              your document alone.
+              Run <code class="text-default">diagnoseSkin(document)</code> in the Lab before shipping: warnings are
+              advisory, errors block loading, and any unbound slot renders transparent.
             </p>
           </aside>
         </section>

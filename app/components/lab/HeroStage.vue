@@ -46,7 +46,7 @@ function paint({ ctx, width, height, dt }: CanvasFrame) {
   const direction = 'up' as const
   const { state, t, span } = lifecycle(kind.value, elapsed, grade, undefined, skin)
   const dc = createContext(kind.value, { palette: palette.value, direction, scale: 1 })
-  const hold = skin[kind.value].hold
+  const hold = kind.value === 'hold' || kind.value === 'long-hold'
   ctx.translate(width / 2, height / 2 + (hold ? 64 : 0))
   const drop = kind.value.startsWith('drop-')
   const bodyLength = height * 0.55

@@ -48,7 +48,7 @@ function paint({ ctx, width, height, dt }: CanvasFrame) {
   const safeScale = Math.max(1e-4, review.scale)
   // Design-pixel evaluation (scale = 1) so PNG/sequence skins scale cleanly.
   const dc = createContext(props.kind, { palette: palette.value, direction: review.direction, scale: 1 })
-  const hold = skin[props.kind].hold
+  const hold = props.kind === 'hold' || props.kind === 'long-hold'
   const up = review.direction === 'up'
   ctx.translate(width / 2, height / 2 + (hold ? (up ? 36 : -36) : 0))
   const drop = props.kind.startsWith('drop-')

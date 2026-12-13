@@ -73,7 +73,7 @@ function frameDrawDepth(frame: Frame): number {
 
 /**
  * Compute per-animation maximum draw-time group stack depth using the exact
- * Cytoid PR #110 painter accounting (`SkinValidator.cs:527-569`):
+ * painter accounting of the Cytoid Skin Runtime (`SkinValidator.cs:527-569`):
  * - 1 for the animation root group;
  * - +1 per layer with `blend: "add"`;
  * - for a frame source: +1 if a non-group frame carries `properties.transform`,

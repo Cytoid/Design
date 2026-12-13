@@ -345,7 +345,7 @@ export class PlayStage {
 
     const live = d.follow ?? d.pos
     view.position.set(live.x - board.x, live.y - board.y)
-    view.setScene(parts.length > 1 ? group(parts) : parts[0]!)
+    view.setScene(parts.length > 1 ? group(parts) : (parts[0] ?? null))
     return maskRadius
   }
 

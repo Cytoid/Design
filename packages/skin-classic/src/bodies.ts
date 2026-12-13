@@ -2,11 +2,11 @@ import type { ChainLinkOptions, DrawContext, HoldBodyOptions, LongHoldBodyOption
 import { designs } from './render'
 
 export function holdBody(options: HoldBodyOptions, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin.hold.body!.draw(options, ctx)
+  return skin.hold.body?.draw(options, ctx) ?? { type: 'group', children: [] }
 }
 
 export function longHoldBody(options: LongHoldBodyOptions, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin['long-hold'].body!.draw(options, ctx)
+  return skin['long-hold'].body?.draw(options, ctx) ?? { type: 'group', children: [] }
 }
 
 export function chainLink(options: ChainLinkOptions, ctx: DrawContext, skin: NoteSkin = designs): SceneNode | null {

@@ -85,7 +85,7 @@ function column(v: Variant, col: number) {
   const designs = compileSkin(parseSkin(buildFlatSkin({ color: tokens.edge, ...v.edge })))
   const cells = clusters.map((c, r) => c.notes.map((p) => {
     const ctx = createContext(p.kind, p.opts)
-    const node = designs[p.kind].enter.draw(1, ctx)
+    const node = designs[p.kind].enter!.draw(1, ctx)
     return `<g transform="translate(${colX(col) + p.x} ${rowY(r) + p.y})">${toSVGMarkup(node)}</g>`
   }).join('')).join('')
   return cells

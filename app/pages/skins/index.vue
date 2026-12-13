@@ -2,14 +2,13 @@
 import type { NoteKind } from '@cytoid/notes'
 import type { SkinEntry } from '~/composables/useSkin'
 import type { OfficialSkinDefinition } from '~/utils/official-skins'
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import LabNoteCanvas from '~/components/lab/NoteCanvas.vue'
 import {
   activeSkinKey,
   customSkinEntries,
   downloadBlob,
   exportSkinAsPackage,
-  fallbackToFlat,
   importSkinFromDirectoryPicker,
   importSkinFromFile,
   importSkinFromFileList,
@@ -19,7 +18,6 @@ import {
   removeCustomSkin,
   selectSkin,
   setDirectoryWatch,
-  setFallbackToFlat,
   skinLoadError,
   skinLoading,
   supportsDirectoryPicker,
@@ -56,11 +54,6 @@ const exportingKey = ref<string | null>(null)
 
 onMounted(() => {
   canLiveFolder.value = supportsDirectoryPicker()
-})
-
-const fallbackEnabled = computed({
-  get: () => fallbackToFlat.value,
-  set: (value: boolean) => setFallbackToFlat(value),
 })
 
 function isOfficialActive(skin: OfficialSkinDefinition): boolean {
@@ -620,11 +613,9 @@ function toggleEntryWatch(entry: SkinEntry, enabled: boolean) {
               {{ customSkinEntries.length }}
             </UBadge>
           </div>
-          <USwitch
-            v-model="fallbackEnabled"
-            size="sm"
-            label="Inherit missing slots from Official Flat"
-          />
+          <span class="text-xs text-muted">
+            Unbound slots render transparent.
+          </span>
         </div>
 
         <div class="space-y-4">
@@ -663,10 +654,7 @@ function toggleEntryWatch(entry: SkinEntry, enabled: boolean) {
                 <!-- Diagnostic summary badges -->
                 <div class="mt-3.5 flex flex-wrap items-center gap-1.5">
                   <UBadge color="success" variant="subtle" size="xs">
-                    {{ entry.diagnosis.stats.boundSlotCount }} bound
-                  </UBadge>
-                  <UBadge v-if="entry.diagnosis.stats.fallbackSlotCount > 0" color="neutral" variant="subtle" size="xs">
-                    {{ entry.diagnosis.stats.fallbackSlotCount }} fallback
+                    {{ entry.diagnosis.stats.boundSlotCount }} / {{ entry.diagnosis.stats.slotCount }} bound
                   </UBadge>
                   <UBadge v-if="entry.diagnosis.errors.length > 0" color="error" variant="subtle" size="xs">
                     {{ entry.diagnosis.errors.length }} error{{ entry.diagnosis.errors.length === 1 ? '' : 's' }}

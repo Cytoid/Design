@@ -70,7 +70,7 @@ describe('designs', () => {
 
   it('drop enters are frozen loops (period 0)', () => {
     for (const kind of ['drop-click', 'drop-drag'] as const) {
-      const clip = designs[kind].enter
+      const clip = designs[kind].enter!
       const ctx = createContext(kind)
       expect(clip.mode).toBe('loop')
       expect(clip.duration).toBe(0)
@@ -101,7 +101,7 @@ describe('designs', () => {
     ] as const
     for (const [kind, h] of cases) {
       const ctx = createContext(kind)
-      const node = designs[kind].enter.draw(0, ctx)
+      const node = designs[kind].enter!.draw(0, ctx)
       const [minX, minY, maxX, maxY] = bounds(body(node)!)!
       expect(maxX - minX, `${kind} body width`).toBeCloseTo(ctx.size)
       expect(maxY - minY, `${kind} body height`).toBeCloseTo(ctx.size * h)
@@ -118,7 +118,7 @@ describe('designs', () => {
     // full bounds grown by the summed band width per side (zero for inside placement).
     for (const kind of ['drag-child', 'click-drag-child'] as const) {
       const ctx = createContext(kind)
-      const node = designs[kind].enter.draw(1, ctx)
+      const node = designs[kind].enter!.draw(1, ctx)
       expect(edgeCount(node), `${kind} edge bands`).toBe(tokens.stroke.edge.bands.length)
       const [bx0, , bx1] = bounds(body(node)!)!
       expect(bx1 - bx0, `${kind} body width`).toBeCloseTo(ctx.size)
@@ -140,7 +140,7 @@ describe('designs', () => {
     ] as const
     for (const [kind, peak] of peaks) {
       const ctx = createContext(kind)
-      const draw = designs[kind].enter.draw
+      const draw = designs[kind].enter!.draw
       // growing mid-approach (body; flick excluded — its far-out chevrons dominate the bounds)
       if (kind !== 'flick')
         expect(bounds(draw(0.25, ctx))![2], kind).toBeLessThan(bounds(draw(1, ctx))![2])
@@ -154,7 +154,7 @@ describe('designs', () => {
     expect(clickSize(0.98)).toBe(1)
     expect(clickSize(1)).toBe(1)
     const drag = createContext('drag-head')
-    expect(toSVG(designs['drag-head'].enter.draw(0.9, drag))).toBe(toSVG(designs['drag-head'].enter.draw(1, drag)))
+    expect(toSVG(designs['drag-head'].enter!.draw(0.9, drag))).toBe(toSVG(designs['drag-head'].enter!.draw(1, drag)))
   })
 
   it('size curves: one smooth sweep up, one settle — no wobble, exact landing', () => {
@@ -185,7 +185,7 @@ describe('designs', () => {
   it('next-page notes read dimmer than notes about to be hit', () => {
     for (const kind of ['click', 'hold', 'drag-head', 'drag-child'] as const) {
       const ctx = createContext(kind)
-      const asleep = toSVG(designs[kind].enter.draw(0.3, ctx))
+      const asleep = toSVG(designs[kind].enter!.draw(0.3, ctx))
       expect(asleep, kind).not.toContain(ctx.palette[400])
     }
   })
@@ -193,7 +193,7 @@ describe('designs', () => {
   it('judgement text renders for every grade and fades out', () => {
     const ctx = createContext('click')
     for (const grade of GRADES) {
-      const clip = judgementClips[grade]
+      const clip = judgementClips[grade]!
       expect(bounds(clip.draw(clip.duration * 0.5, ctx)), grade).not.toBeNull()
       expect(bounds(clip.draw(clip.duration, ctx)), grade).toBeNull()
     }
@@ -205,7 +205,7 @@ describe('designs', () => {
 
 describe('sampling', () => {
   it('normalized frames: last frame is the hit pose and index inverts sampling', () => {
-    const clip = designs.click.enter
+    const clip = designs.click.enter!
     const xs = sampleTimes(clip, 30)
     expect(xs.at(-1)).toBe(1)
     xs.forEach((x, i) => expect(frameIndex(clip, xs.length, x - 1e-9, 30)).toBe(i))
@@ -251,7 +251,7 @@ describe('exit fade', () => {
       const exit = designs[kind].exit!
       expect(designs[kind].miss, kind).toBeUndefined()
       // released early or judged at the deadline: the head is only ever drawn
-      // by the exit, so the miss rides it at `since` (Cytoid PR #110)
+      // by the exit, so the miss rides it at `since` (the Cytoid Skin Runtime)
       const miss = renderNote(kind, { phase: 'miss', t: 0, since: 0.2 }, ctx, { judgement: false })
       expect(toSVG(miss), kind).toBe(toSVG(exit.draw(0.2, ctx)))
       // past the window nothing pops back
@@ -277,6 +277,6 @@ it('every exit starts from its own enter pose (rewound by 0), only faded', () =>
       continue
     const ctx = createContext(kind)
     const node = d.exit.draw(0, ctx) as { children: unknown[] }
-    expect(toSVG(node.children[0] as never), kind).toBe(toSVG(d.enter.draw(1, ctx)))
+    expect(toSVG(node.children[0] as never), kind).toBe(toSVG(d.enter!.draw(1, ctx)))
   }
 })

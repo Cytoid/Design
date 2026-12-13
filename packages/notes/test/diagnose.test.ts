@@ -74,7 +74,8 @@ describe('diagnoseSkin', () => {
     expect(diagnosis.valid).toBe(true)
     expect(diagnosis.skin?.id).toBe('flat')
     expect(diagnosis.stats.frameCount).toBeGreaterThan(0)
-    expect(diagnosis.stats.missingSlotCount).toBe(0)
+    expect(diagnosis.stats.boundSlotCount).toBeGreaterThan(0)
+    expect(diagnosis.stats.boundSlotCount + diagnosis.stats.unboundSlotCount).toBe(diagnosis.stats.slotCount)
   })
 
   it('collects every schema error in one pass', () => {
@@ -175,7 +176,7 @@ describe('diagnoseSkin', () => {
     }
     skin.slots['click:enter'] = { animation: previous }
     const diagnosis = diagnoseSkin(skin)
-    // PR #110 SkinValidator.cs:340-342 treats the painter ceiling as fatal.
+    // the Cytoid Skin Runtime SkinValidator.cs:340-342 treats the painter ceiling as fatal.
     expect(diagnosis.valid).toBe(false)
     const errors = diagnosis.errors.filter(e => e.code === 'draw-depth')
     expect(errors).toHaveLength(1)
@@ -207,7 +208,7 @@ describe('diagnoseSkin', () => {
     // 1 animation root + 20 frame groups
     expect(depths.get('plain')).toBe(21)
     expect(depths.get('normal')).toBe(21)
-    // `blend: 'add'` opens one extra offscreen group in PR #110
+    // `blend: 'add'` opens one extra offscreen group in the Cytoid Skin Runtime
     expect(depths.get('additive')).toBe(22)
   })
 
@@ -249,7 +250,7 @@ describe('diagnoseSkin', () => {
     }
   })
 
-  it('warns about slots the PR #110 runtime never renders', () => {
+  it('warns about slots the Cytoid Skin Runtime never renders', () => {
     const skin = baseSkin()
     skin.slots['hold:loopOver'] = { animation: 'pulse' }
     skin.slots['long-hold:loopOver'] = { animation: 'pulse' }
@@ -260,11 +261,11 @@ describe('diagnoseSkin', () => {
     const unrendered = diagnosis.warnings.filter(w => w.code === 'unrendered-slot')
     expect(unrendered.map(w => w.slot).sort()).toEqual(['click-drag-head:active', 'hold:loopOver', 'long-hold:loopOver'])
     expect(unrendered.every(w => w.severity === 'warning')).toBe(true)
-    // drag-head:active is still drawn by PR #110
+    // drag-head:active is still drawn by the Cytoid Skin Runtime
     expect(unrendered.map(w => w.slot)).not.toContain('drag-head:active')
   })
 
-  it('warns about a missing exit only on complete kinds', () => {
+  it('warns about a missing exit only on kinds that bind enter', () => {
     const skin = baseSkin()
     bindKind(skin, 'click', CORE_PATHS)
     const diagnosis = diagnoseSkin(skin)
@@ -272,11 +273,13 @@ describe('diagnoseSkin', () => {
     const unbound = diagnosis.warnings.filter(w => w.code === 'unbound-exit')
     expect(unbound.map(w => w.slot)).toEqual(['click:exit'])
     expect(unbound[0]!.severity).toBe('warning')
-    // an inherited kind draws the fallback's exit, so nothing is reported
-    expect(codes(diagnoseSkin(baseSkin()).warnings)).not.toContain('unbound-exit')
+    // a kind without enter bound does not emit unbound-exit
+    const noEnter = baseSkin()
+    delete noEnter.slots['click:enter']
+    expect(codes(diagnoseSkin(noEnter).warnings)).not.toContain('unbound-exit')
   })
 
-  it('warns when a complete hold kind binds neither press nor progress', () => {
+  it('warns when a hold kind with enter binds neither press nor progress', () => {
     const skin = baseSkin()
     bindKind(skin, 'hold', [...CORE_PATHS, 'body'])
     const diagnosis = diagnoseSkin(skin)
@@ -369,58 +372,34 @@ describe('diagnoseSkin', () => {
     expect(codes(diagnoseSkin(skin).warnings)).not.toContain('drop-exit-contract')
   })
 
-  it('ranks inherited coverage as fallback or missing depending on the option', () => {
+  it('reports bound vs unbound slot coverage without failing on partial skins', () => {
     const skin = baseSkin()
-    const withFallback = diagnoseSkin(skin, { fallback: true })
-    expect(withFallback.errors).toEqual([])
-    const clear = withFallback.slots.find(s => s.slot === 'click:clear:perfect')!
-    expect(clear.status).toBe('fallback')
-    expect(clear.required).toBe(true)
-    // a kind with any required slot missing is inherited as a whole
-    expect(withFallback.slots.find(s => s.slot === 'click:enter')!.status).toBe('fallback')
-    expect(withFallback.slots.find(s => s.slot === 'hold:enter')!.status).toBe('fallback')
-    expect(withFallback.stats.missingSlotCount).toBe(0)
-    expect(withFallback.stats.fallbackSlotCount).toBeGreaterThan(0)
-
-    const withoutFallback = diagnoseSkin(skin, { fallback: false })
-    expect(withoutFallback.valid).toBe(false)
-    // every kind inherits: one error each, none of them feedback-specific
-    expect(codes(withoutFallback.errors)).toEqual(Array.from({ length: 10 }).fill('missing-required-slots'))
-    expect(withoutFallback.slots.find(s => s.slot === 'click:clear:perfect')!.status).toBe('missing')
-    expect(withoutFallback.stats.missingSlotCount).toBeGreaterThan(0)
-  })
-
-  it('keeps a complete kind bound under fallback: false', () => {
-    const skin = baseSkin()
-    for (const grade of ['perfect', 'great', 'good', 'bad'] as const)
-      skin.slots[`click:clear:${grade}`] = { animation: 'pulse' }
-    skin.slots['click:exit'] = { animation: 'pulse' }
-    const feedback = diagnoseSkin(skin, { fallback: false })
-    // click's own slots are complete; its three feedback groups and the other
-    // nine kinds still inherit
-    expect(codes(feedback.errors).filter(code => code === 'missing-feedback-slots')).toHaveLength(3)
-    expect(codes(feedback.errors).filter(code => code === 'missing-required-slots')).toHaveLength(9)
-    expect(feedback.slots.find(s => s.slot === 'click:clear:perfect')!.status).toBe('bound')
-    expect(feedback.slots.find(s => s.slot === 'click:enter')!.status).toBe('bound')
+    const diagnosis = diagnoseSkin(skin)
+    expect(diagnosis.valid).toBe(true)
+    expect(diagnosis.errors).toEqual([])
+    expect(diagnosis.slots.find(s => s.slot === 'click:enter')!.status).toBe('bound')
+    expect(diagnosis.slots.find(s => s.slot === 'click:clear:perfect')!.status).toBe('unbound')
+    expect(diagnosis.slots.find(s => s.slot === 'hold:enter')!.status).toBe('unbound')
+    expect(diagnosis.stats.boundSlotCount).toBe(1)
+    expect(diagnosis.stats.unboundSlotCount).toBe(diagnosis.stats.slotCount - 1)
   })
 })
 
 describe('diagnoseSkin: Classic skin document', () => {
   it('accepts the shipped Classic skin with zero errors and zero warnings', async () => {
-    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    const diagnosis = diagnoseSkin(await classicDocument())
     expect(diagnosis.errors).toEqual([])
     expect(diagnosis.valid).toBe(true)
     expect(diagnosis.warnings.filter(w => w.severity === 'warning')).toEqual([])
     expect(diagnosis.skin?.id).toBe('classic')
-    expect(diagnosis.stats.missingSlotCount).toBe(0)
-    expect(diagnosis.stats.fallbackSlotCount).toBe(0)
+    expect(diagnosis.stats.boundSlotCount + diagnosis.stats.unboundSlotCount).toBe(diagnosis.stats.slotCount)
     expect(diagnosis.stats.maxDrawDepth).toBeLessThanOrEqual(MAX_DRAW_DEPTH)
     expect(diagnosis.stats.usesImages).toBe(false)
     expect(diagnosis.stats.usesCurvedDash).toBe(false)
   })
 
   it('binds the Classic-only miss effect on every non-drop kind', async () => {
-    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    const diagnosis = diagnoseSkin(await classicDocument())
     const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
     const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
     expect(notices.map(w => w.slot).sort()).toEqual(nonDrop.map(kind => `${kind}:miss`).sort())
@@ -436,7 +415,7 @@ describe('diagnoseSkin: Classic skin document', () => {
   })
 
   it('leaves the runtime-unrendered slots unbound and the hold body duration-free', async () => {
-    const diagnosis = diagnoseSkin(await classicDocument(), { fallback: false })
+    const diagnosis = diagnoseSkin(await classicDocument())
     const slots = diagnosis.skin!.slots
     for (const slot of ['click-drag-head:active', 'hold:loopOver', 'long-hold:loopOver'])
       expect(slots[slot], slot).toBeUndefined()
