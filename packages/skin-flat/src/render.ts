@@ -55,8 +55,8 @@ export function holdBodyAlpha(kind: NoteKind, state: NoteState, skin: NoteSkin =
     case 'holding':
       return 1
     case 'exit':
-      // Classic skins (carrying an explicit `:miss` clip) keep the hold body
-      // solid until the miss threshold instead of fading early.
+      // Skins that bind an explicit `:miss` clip keep the hold body solid
+      // until the miss threshold instead of fading early.
       return d.miss ? 1 : exitAlpha(state.t, tokens.time.exit.holdBody)
     case 'miss': {
       const since = missExitTime(d, state)
