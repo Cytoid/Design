@@ -6,9 +6,7 @@ import {
   activeSkinEntry,
   downloadBlob,
   exportSkinAsPackage,
-  fallbackToFlat,
   reloadActiveDirectorySkin,
-  setFallbackToFlat,
   skinLoading,
 } from '../../composables/useSkin'
 
@@ -46,11 +44,6 @@ const entry = computed(() => activeSkinEntry.value)
 const diagnosis = computed(() => entry.value.diagnosis)
 const stats = computed(() => diagnosis.value.stats)
 
-const fallbackEnabled = computed({
-  get: () => fallbackToFlat.value,
-  set: (value: boolean) => setFallbackToFlat(value),
-})
-
 const exporting = ref(false)
 const copied = ref(false)
 const actionError = ref('')
@@ -80,7 +73,7 @@ const assetBudgetRatio = computed(() => Math.min(1, entry.value.totalAssetBytes 
 const assetBudgetOver = computed(() => entry.value.totalAssetBytes > ASSET_BUDGET_BYTES)
 const drawDepthOver = computed(() => stats.value.maxDrawDepth > MAX_DRAW_DEPTH)
 
-/** Slots the PR #110 runtime never queries; the coverage pill stays truthful via its tooltip. */
+/** Slots the Cytoid Skin Runtime never queries; the coverage pill stays truthful via its tooltip. */
 const unrenderedSlots = computed(() => new Set(
   diagnosis.value.warnings
     .filter(w => w.code === 'unrendered-slot' && w.slot)
@@ -102,11 +95,11 @@ const filteredDiagnostics = computed(() => {
   return allDiagnostics.value.filter(d => d.severity === diagnosticFilter.value)
 })
 
-function clipParamForSlot(slotName: string, fallbackPath = 'enter'): string {
+function clipParamForSlot(slotName: string, defaultPath = 'enter'): string {
   const contract = slotRegistry.get(slotName)
   if (contract)
     return contract.id
-  return fallbackPath.replace(/:/g, '-')
+  return defaultPath.replace(/:/g, '-')
 }
 
 function inspectorLinkForDiagnostic(d: SkinDiagnostic): string | null {
@@ -122,8 +115,7 @@ interface FeedbackGroupSummary {
   view: 'judgement' | 'timing' | 'combined'
   status: SlotCoverageStatus
   boundCount: number
-  fallbackCount: number
-  missingCount: number
+  unboundCount: number
   totalCount: number
   clipParam: string
   tooltip: string
@@ -138,13 +130,7 @@ interface KindRow {
 }
 
 function aggregateGroupStatus(entries: SlotCoverageEntry[]): SlotCoverageStatus {
-  if (entries.some(e => e.status === 'missing'))
-    return 'missing'
-  if (entries.some(e => e.status === 'fallback'))
-    return 'fallback'
-  if (entries.every(e => e.status === 'bound'))
-    return 'bound'
-  return 'optional-unbound'
+  return entries.every(e => e.status === 'bound') ? 'bound' : 'unbound'
 }
 
 const coverageRows = computed<KindRow[]>(() => {
@@ -181,19 +167,17 @@ const coverageRows = computed<KindRow[]>(() => {
         continue
       }
       const boundCount = groupEntries.filter(e => e.status === 'bound').length
-      const fallbackCount = groupEntries.filter(e => e.status === 'fallback').length
-      const missingCount = groupEntries.filter(e => e.status === 'missing').length
-      const target = groupEntries.find(e => e.status === 'missing') ?? groupEntries[0]!
+      const unboundCount = groupEntries.length - boundCount
+      const target = groupEntries.find(e => e.status === 'bound') ?? groupEntries[0]!
       feedback[fg.view] = {
         view: fg.view,
         status: aggregateGroupStatus(groupEntries),
         boundCount,
-        fallbackCount,
-        missingCount,
+        unboundCount,
         totalCount: groupEntries.length,
         clipParam: clipParamForSlot(target.slot, target.path),
         tooltip: [
-          `${kind}:feedback:${fg.view} (${boundCount}/${groupEntries.length} bound, ${fallbackCount} fallback, ${missingCount} missing)`,
+          `${kind}:feedback:${fg.view} (${boundCount}/${groupEntries.length} bound, ${unboundCount} unbound)`,
           ...groupEntries.map(e => `• ${e.path}: ${e.status}${e.animation ? ` → ${e.animation}` : ''}`),
         ].join('\n'),
       }
@@ -213,32 +197,19 @@ function pillClass(status: SlotCoverageStatus): string {
   switch (status) {
     case 'bound':
       return 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-    case 'fallback':
-      return 'border-violet-500/35 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25'
-    case 'missing':
-      return 'border-rose-500/35 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
-    case 'optional-unbound':
+    case 'unbound':
       return 'border-default bg-muted/50 text-muted hover:text-default hover:bg-muted'
   }
 }
 
 function statusShortLabel(status: SlotCoverageStatus): string {
-  switch (status) {
-    case 'bound':
-      return 'bound'
-    case 'fallback':
-      return 'flat'
-    case 'missing':
-      return 'miss'
-    case 'optional-unbound':
-      return 'opt'
-  }
+  return status === 'bound' ? 'bound' : '—'
 }
 
 function slotTooltip(slot: SlotCoverageEntry): string {
   const lines = [
     `${slot.slot}`,
-    `Status: ${slot.status}${slot.required ? ' (required)' : ' (optional)'}`,
+    `Status: ${slot.status === 'bound' ? 'bound' : 'unbound (transparent)'}`,
   ]
   if (slot.animation)
     lines.push(`Animation: ${slot.animation}`)
@@ -247,7 +218,7 @@ function slotTooltip(slot: SlotCoverageEntry): string {
   if (slot.drawDepth > 0)
     lines.push(`Draw depth: ${slot.drawDepth} / ${MAX_DRAW_DEPTH}`)
   if (unrenderedSlots.value.has(slot.slot))
-    lines.push('Not drawn by the PR #110 runtime (unrendered-slot).')
+    lines.push('Not drawn by the Cytoid Skin Runtime (unrendered-slot).')
   const flags = [
     slot.usesImages && 'image',
     slot.usesSequence && 'sequence',
@@ -304,7 +275,6 @@ async function onCopyReport() {
       author: entry.value.author,
       version: entry.value.version,
     },
-    fallbackToFlat: fallbackToFlat.value,
     valid: diagnosis.value.valid,
     stats: stats.value,
     standardCompliance: {
@@ -423,17 +393,8 @@ async function onCopyReport() {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-3">
-        <div class="flex items-center gap-3">
-          <USwitch v-model="fallbackEnabled" size="sm" aria-label="Fallback missing slots to Official Flat" />
-          <div class="text-xs">
-            <span class="font-medium text-default">Fallback to Official Flat</span>
-            <span class="text-muted ml-1.5">
-              — when enabled, incomplete note kinds inherit Official Flat instead of failing validation.
-            </span>
-          </div>
-        </div>
-        <p v-if="actionError" class="text-xs text-error">
+      <div v-if="actionError" class="border-t border-default pt-3">
+        <p class="text-xs text-error">
           {{ actionError }}
         </p>
       </div>
@@ -472,9 +433,7 @@ async function onCopyReport() {
           <span class="text-base font-normal text-muted">/ {{ stats.slotCount }}</span>
         </p>
         <p class="font-mono text-xs text-muted">
-          <span class="text-violet-300">{{ stats.fallbackSlotCount }} fallback</span>
-          ·
-          <span :class="stats.missingSlotCount > 0 ? 'text-rose-400' : 'text-muted'">{{ stats.missingSlotCount }} missing</span>
+          {{ stats.unboundSlotCount }} unbound (transparent)
         </p>
       </div>
 
@@ -644,9 +603,7 @@ async function onCopyReport() {
         </div>
         <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
           <span class="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">bound</span>
-          <span class="inline-flex items-center gap-1.5 rounded border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 text-violet-300">fallback</span>
-          <span class="inline-flex items-center gap-1.5 rounded border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-rose-300">missing</span>
-          <span class="inline-flex items-center gap-1.5 rounded border border-default bg-muted/50 px-2 py-0.5 text-muted">optional-unbound</span>
+          <span class="inline-flex items-center gap-1.5 rounded border border-default bg-muted/50 px-2 py-0.5 text-muted">unbound (transparent)</span>
         </div>
       </header>
 
@@ -722,7 +679,7 @@ async function onCopyReport() {
                     :to="`/notes/inspector/${row.kind}?clip=${encodeURIComponent(cs.clipParam)}`"
                     :title="cs.entry ? slotTooltip(cs.entry) : `${row.kind}:clear:${cs.label.toLowerCase()}`"
                     class="inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10px] transition-colors"
-                    :class="cs.entry ? pillClass(cs.entry.status) : pillClass('missing')"
+                    :class="cs.entry ? pillClass(cs.entry.status) : pillClass('unbound')"
                   >
                     {{ cs.short }}
                   </NuxtLink>

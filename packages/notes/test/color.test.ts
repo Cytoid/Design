@@ -86,13 +86,13 @@ describe('string colors', () => {
     for (const binding of allFeedbackBindings) skin.slots[binding.name] = { animation: 'nested' }
     const d = compileSkin(skin)
     const context = { ...ctx, grade: 'bad' as const }
-    expect(fill(d.click.clear.perfect.draw(0.1, context))).toBe(gradePalette(grades, 'perfect')[800])
-    expect(fill(d.click.clear.great.draw(0.1, context))).toBe(gradePalette(grades, 'great')[800])
+    expect(fill(d.click.clear.perfect!.draw(0.1, context))).toBe(gradePalette(grades, 'perfect')[800])
+    expect(fill(d.click.clear.great!.draw(0.1, context))).toBe(gradePalette(grades, 'great')[800])
     expect(fill(d.click.miss!.draw(0.1, context))).toBe(gradePalette(grades, 'miss')[800])
-    expect(fill(d.click.enter.draw(0.5, context))).toBe(up[800])
+    expect(fill(d.click.enter!.draw(0.5, context))).toBe(up[800])
     expect(fill(d.click.exit!.draw(0.1, context))).toBe(up[800])
-    expect(fill(d.hold.hold!.press.draw(0.1, context))).toBe(up[800])
-    expect(fill(d.hold.hold!.progress.draw(0.5, context))).toBe(up[800])
+    expect(fill(d.hold.hold!.press!.draw(0.1, context))).toBe(up[800])
+    expect(fill(d.hold.hold!.progress!.draw(0.5, context))).toBe(up[800])
     expect(fill(d.hold.hold!.loopUnder!.draw(0.5, context))).toBe(up[800])
     expect(context.grade).toBe('bad')
   })

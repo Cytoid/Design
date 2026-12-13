@@ -48,7 +48,7 @@ if (values['hue-shift'])
 
 const loaded = values.skin ? await loadSkinFile(values.skin) : undefined
 try {
-  const skin = loaded ? loadSkin(loaded, appearance.designs) : undefined
+  const skin = loaded ? loadSkin(loaded) : undefined
 
   if (values.clean)
     await rm(values.out!, { recursive: true, force: true })

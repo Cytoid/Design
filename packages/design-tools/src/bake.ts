@@ -60,8 +60,8 @@ export interface FrameManifest {
    */
   feedback: Partial<Record<NoteKind, {
     judgement: Partial<Record<Grade, ClipManifest>>
-    timing: Partial<Record<TimedGrade, Record<Timing, ClipManifest>>>
-    combined: Partial<Record<TimedGrade, Record<Timing, ClipManifest>>>
+    timing: Partial<Record<TimedGrade, Partial<Record<Timing, ClipManifest>>>>
+    combined: Partial<Record<TimedGrade, Partial<Record<Timing, ClipManifest>>>>
   }>>
   bodies: Partial<Record<Direction, Record<string, { file: string, width: number, height: number, repeat: 'y' | 'none', note: string }>>>
 }
@@ -133,25 +133,31 @@ async function bakeBodies(ctx: DrawContext, dir: string, rel: string, only: (nam
     out[name] = { file, width: w, height: h, repeat, note }
   }
   const hctx: DrawContext = { ...ctx, bodyDirection: 'down' }
-  await put('hold-track', () => holdBody({ length: tile * 4, progress: 0, appear: 0.999 }, hctx, skin), Wb, tile, Wb / 2, 0, 'y', 'Unheld hold body; tile vertically from the hold end point toward the head (flat end — no end piece). Scroll V by t·4·width for the conveyor.')
-  await put('hold-done', () => holdBody({ length: tile * 4, progress: 1, appear: 0.999 }, hctx, skin), Wb, tile, Wb / 2, 0, 'y', 'Completed hold body; tile vertically, mask by progress.')
+  if (skin.hold.body) {
+    await put('hold-track', () => holdBody({ length: tile * 4, progress: 0, appear: 0.999 }, hctx, skin), Wb, tile, Wb / 2, 0, 'y', 'Unheld hold body; tile vertically from the hold end point toward the head (flat end — no end piece). Scroll V by t·4·width for the conveyor.')
+    await put('hold-done', () => holdBody({ length: tile * 4, progress: 1, appear: 0.999 }, hctx, skin), Wb, tile, Wb / 2, 0, 'y', 'Completed hold body; tile vertically, mask by progress.')
+  }
   const lw = Math.ceil(ctx.unit * tokens.stroke.holdBody) + 4
-  await put('long-hold-rail', () => longHoldBody({ top: tile * 2, bottom: tile * 2, progress: 0, t: 0 }, ctx, skin), lw, tile, lw / 2, tile / 2, 'y', 'Long hold rail with the centre conveyor; tile vertically across the full play area. Scroll the dashes toward the note at t·4·width (both halves share the dash grid at rest). Over the fill the same grid runs in 800, softer.')
-  await put('long-hold-done', () => longHoldBody({ top: tile * 2, bottom: tile * 2, progress: 1, t: 0 }, ctx, skin), lw, tile, lw / 2, tile / 2, 'y', 'Long hold completed fill; grows from the note toward both edges.')
+  if (skin['long-hold'].body) {
+    await put('long-hold-rail', () => longHoldBody({ top: tile * 2, bottom: tile * 2, progress: 0, t: 0 }, ctx, skin), lw, tile, lw / 2, tile / 2, 'y', 'Long hold rail with the centre conveyor; tile vertically across the full play area. Scroll the dashes toward the note at t·4·width (both halves share the dash grid at rest). Over the fill the same grid runs in 800, softer.')
+    await put('long-hold-done', () => longHoldBody({ top: tile * 2, bottom: tile * 2, progress: 1, t: 0 }, ctx, skin), lw, tile, lw / 2, tile / 2, 'y', 'Long hold completed fill; grows from the note toward both edges.')
+  }
   const dw = Math.ceil(ctx.unit * tokens.stroke.dragLine) + 2
   const dash = Math.max(1, Math.round(ctx.unit * tokens.stroke.dragDash))
   // Chain-link strip: the skin's raw template (no window), tiled at the flat
   // spatial period (width; the Cytoid pattern is 50 % duty — period = 2·dash).
-  await put(
-    'chain-link',
-    () => chainLink({ length: dash * 16, t: 0 }, ctx, skin)!,
-    dw,
-    dash * 2,
-    dw / 2,
-    0,
-    'y',
-    'Drag connection chain (Cytoid: white dashes, 50 % duty, gap at the source end); tile along the link from the source note, rotate toward the destination, mask by the engine lead/trail window.',
-  )
+  if (skin[ctx.kind].chainLink) {
+    await put(
+      'chain-link',
+      () => chainLink({ length: dash * 16, t: 0 }, ctx, skin)!,
+      dw,
+      dash * 2,
+      dw / 2,
+      0,
+      'y',
+      'Drag connection chain (Cytoid: white dashes, 50 % duty, gap at the source end); tile along the link from the source note, rotate toward the destination, mask by the engine lead/trail window.',
+    )
+  }
   return out
 }
 
@@ -191,14 +197,21 @@ export async function bake(options: BakeOptions): Promise<FrameManifest> {
     // Feedback is kind-scoped but direction-independent (`createContext` defaults to up).
     const ctx = createContext(kind, { palette, scale })
     const feedback: NonNullable<FrameManifest['feedback'][NoteKind]> = { judgement: {}, timing: {}, combined: {} }
-    for (const grade of GRADES)
-      feedback.judgement[grade] = await bakeClip(skin[kind].feedback.judgement[grade], ctx, options.outDir, `${kind}/feedback/judgement/${grade}`, o)
+    for (const grade of GRADES) {
+      const clip = skin[kind].feedback.judgement[grade]
+      if (clip)
+        feedback.judgement[grade] = await bakeClip(clip, ctx, options.outDir, `${kind}/feedback/judgement/${grade}`, o)
+    }
     for (const view of ['timing', 'combined'] as const) {
       for (const grade of TIMED_GRADES) {
-        const entries = {} as Record<Timing, ClipManifest>
-        for (const value of ['fast', 'slow'] as const)
-          entries[value] = await bakeClip(skin[kind].feedback[view][grade][value], ctx, options.outDir, `${kind}/feedback/${view}/${grade}-${value}`, o)
-        feedback[view][grade] = entries
+        const entries = {} as Partial<Record<Timing, ClipManifest>>
+        for (const value of ['fast', 'slow'] as const) {
+          const clip = skin[kind].feedback[view][grade]?.[value]
+          if (clip)
+            entries[value] = await bakeClip(clip, ctx, options.outDir, `${kind}/feedback/${view}/${grade}-${value}`, o)
+        }
+        if (Object.keys(entries).length > 0)
+          feedback[view][grade] = entries
       }
     }
     manifest.feedback[kind] = feedback

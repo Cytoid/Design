@@ -71,17 +71,24 @@ function assertSameSlot(design: Omit<NoteDesign, 'feedback'>, skin: Omit<NoteDes
 /* sampling                                                            */
 
 function slotsOf(d: Omit<NoteDesign, 'feedback'>): [string, Clip][] {
-  const out: [string, Clip][] = [['enter', d.enter]]
+  const out: [string, Clip][] = []
+  if (d.enter)
+    out.push(['enter', d.enter])
   if (d.hold) {
-    out.push(
-      ['press', d.hold.press],
-      ...(d.hold.loopUnder ? [['loopUnder', d.hold.loopUnder] as [string, Clip]] : []),
-      ...(d.hold.loopOver ? [['loopOver', d.hold.loopOver] as [string, Clip]] : []),
-      ['progress', d.hold.progress],
-    )
+    if (d.hold.press)
+      out.push(['press', d.hold.press])
+    if (d.hold.loopUnder)
+      out.push(['loopUnder', d.hold.loopUnder])
+    if (d.hold.loopOver)
+      out.push(['loopOver', d.hold.loopOver])
+    if (d.hold.progress)
+      out.push(['progress', d.hold.progress])
   }
-  for (const g of ['perfect', 'great', 'good', 'bad'] as const)
-    out.push([`clear-${g}`, d.clear[g]])
+  for (const g of ['perfect', 'great', 'good', 'bad'] as const) {
+    const clip = d.clear[g]
+    if (clip)
+      out.push([`clear-${g}`, clip])
+  }
   if (d.exit)
     out.push(['exit', d.exit])
   if (d.miss)

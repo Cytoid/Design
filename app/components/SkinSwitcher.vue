@@ -4,13 +4,11 @@ import { computed, ref } from 'vue'
 import {
   activeSkinEntry,
   activeSkinKey,
-  fallbackToFlat,
   importSkinFromDirectoryPicker,
   importSkinFromFile,
   reloadActiveDirectorySkin,
   selectSkin,
   setDirectoryWatch,
-  setFallbackToFlat,
   skinEntries,
   skinLoadError,
   skinLoading,
@@ -51,11 +49,6 @@ function statusLabel(entry: SkinEntry): string {
 
 const activeDotClass = computed(() => dotClass(activeSkinEntry.value))
 const activeStatusText = computed(() => statusLabel(activeSkinEntry.value))
-
-const fallbackEnabled = computed({
-  get: () => fallbackToFlat.value,
-  set: (value: boolean) => setFallbackToFlat(value),
-})
 
 const autoWatchEnabled = computed({
   get: () => watchingDirectory.value,
@@ -241,18 +234,6 @@ function pickSkin(key: string) {
 
         <div v-if="skinLoadError" class="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
           {{ skinLoadError }}
-        </div>
-
-        <div class="flex items-center justify-between gap-3 border-t border-default pt-2.5">
-          <div class="min-w-0">
-            <p class="text-xs font-medium text-default">
-              Fallback to Flat
-            </p>
-            <p class="text-[11px] text-muted">
-              Inherit missing slots from Official Flat
-            </p>
-          </div>
-          <USwitch v-model="fallbackEnabled" size="sm" aria-label="Fallback to Official Flat" />
         </div>
 
         <div class="flex items-center justify-between gap-2 border-t border-default pt-2.5">

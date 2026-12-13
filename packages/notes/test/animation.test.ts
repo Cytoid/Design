@@ -169,29 +169,26 @@ describe('appearance-independent note composition', () => {
     const skin = compileSkin(doc)
     const judgement = { type: 'rect', x: 0, y: 0, w: 1, h: 1 } as const
     const timing = { type: 'line', x1: 0, y1: 0, x2: 1, y2: 0 } as const
-    skin.click.feedback.combined.great.fast = { ...skin.click.feedback.combined.great.fast, draw: () => ({ type: 'group', children: [judgement, timing] }) }
+    skin.click.feedback.combined.great!.fast = { ...skin.click.feedback.combined.great!.fast!, draw: () => ({ type: 'group', children: [judgement, timing] }) }
     const tree = composeNote('click', { phase: 'clear', grade: 'great', t: 0.2, timing: 'fast' }, ctx, skin)
     expect(tree.type).toBe('group')
     expect(tree.type === 'group' && tree.children.slice(1)).toEqual([{ type: 'group', children: [judgement, timing] }])
-    expect(composeNote('click', { phase: 'enter', p: 0.5 }, ctx, skin)).toEqual(skin.click.enter.draw(0.5, ctx))
+    expect(composeNote('click', { phase: 'enter', p: 0.5 }, ctx, skin)).toEqual(skin.click.enter!.draw(0.5, ctx))
   })
 
-  it('active phase: uses the active slot when bound, else holds the enter hit pose', () => {
+  it('renders transparent (empty group) for any unbound slot with no fallback', () => {
     const doc = fragment()
-    for (const kind of NOTE_KINDS) {
-      for (const slot of ['enter', 'clear:perfect', 'clear:great', 'clear:good', 'clear:bad']) doc.slots[`${kind}:${slot}`] = { animation: 'grow' }
-    }
-    doc.slots['hold:body'] = { animation: 'grow' }
-    doc.slots['long-hold:body'] = { animation: 'grow' }
-    doc.slots['drag-head:chainLink'] = { animation: 'grow' }
-    doc.slots['click-drag-head:chainLink'] = { animation: 'grow' }
-    for (const binding of allFeedbackBindings) doc.slots[binding.name] = { animation: 'grow' }
     doc.slots['drag-head:active'] = { animation: 'grow', period: 0 }
-    const skin = compileSkin(doc)
-    expect(composeNote('drag-head', { phase: 'active', t: 5 }, ctx, skin)).toEqual(skin['drag-head'].active!.draw(5, ctx))
-    delete doc.slots['drag-head:active']
-    const without = compileSkin(doc)
-    expect(composeNote('drag-head', { phase: 'active', t: 5 }, ctx, without)).toEqual(without['drag-head'].enter.draw(1, ctx))
+    const withActive = compileSkin(doc)
+    expect(composeNote('drag-head', { phase: 'active', t: 5 }, ctx, withActive)).toEqual(withActive['drag-head'].active!.draw(5, ctx))
+
+    const empty = compileSkin(fragment())
+    expect(composeNote('click', { phase: 'enter', p: 0.5 }, ctx, empty)).toEqual({ type: 'group', children: [] })
+    expect(composeNote('drag-head', { phase: 'active', t: 5 }, ctx, empty)).toEqual({ type: 'group', children: [] })
+    expect(composeNote('hold', { phase: 'holding', t: 0.5, progress: 0.5 }, ctx, empty)).toEqual({ type: 'group', children: [] })
+    expect(composeNote('click', { phase: 'exit', t: 0.1 }, ctx, empty)).toEqual({ type: 'group', children: [] })
+    expect(composeNote('click', { phase: 'clear', grade: 'perfect', t: 0.1 }, ctx, empty)).toEqual({ type: 'group', children: [] })
+    expect(composeNote('click', { phase: 'miss', t: 0.1 }, ctx, empty)).toEqual({ type: 'group', children: [] })
   })
 
   it('compiles and draws Classic-style <kind>:miss clips', () => {

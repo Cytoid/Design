@@ -1,6 +1,6 @@
 import type { LoadedSkin, NoteSkin, Skin, SkinDiagnosis } from '@cytoid/notes'
 import type { OfficialSkinDefinition } from '~/utils/official-skins'
-import { compileSkin, diagnoseSkin, loadSkinResources } from '@cytoid/notes'
+import { compileSkin, diagnoseSkin, emptySkin, loadSkinResources } from '@cytoid/notes'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 import JSZip from 'jszip'
 import { computed, ref, shallowRef } from 'vue'
@@ -53,7 +53,7 @@ function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
 }
 
-/** `meta` is an opaque JSON object (PR #110 `SkinJson.cs`), so every read is narrowed by hand. */
+/** `meta` is an opaque JSON object (the Cytoid Skin Runtime `SkinJson.cs`), so every read is narrowed by hand. */
 function metaRecord(meta: unknown): Record<string, unknown> | undefined {
   return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta as Record<string, unknown> : undefined
 }
@@ -95,7 +95,7 @@ function makeOfficialEntry(def: AvailableOfficialSkin): SkinEntry {
     document,
     loaded: null,
     compiled,
-    diagnosis: diagnoseSkin(document, { fallback: false }),
+    diagnosis: diagnoseSkin(document),
     assets: [],
     totalAssetBytes: 0,
     loadedAt: 0,
@@ -146,13 +146,13 @@ function extractAssets(loaded: LoadedSkin, byteSizes: Map<string, number>): { as
 }
 
 const initialOfficialEntries = OFFICIAL_SKINS.filter(hasBuiltin).map(makeOfficialEntry)
+const EMPTY_SKIN: NoteSkin = emptySkin()
 
-/** Official Flat stays the default skin and the fallback target for invalid custom skins. */
+/** Official Flat is the default active skin on initial load. */
 export const DEFAULT_OFFICIAL_SKIN_KEY = 'official:flat'
 
 export const skinEntries = shallowRef<SkinEntry[]>(initialOfficialEntries)
 export const activeSkinKey = ref<string>(DEFAULT_OFFICIAL_SKIN_KEY)
-export const fallbackToFlat = ref<boolean>(true)
 export const skinLoading = ref<boolean>(false)
 export const skinLoadError = ref<string>('')
 export const watchingDirectory = ref<boolean>(false)
@@ -161,8 +161,8 @@ export const activeSkinEntry = computed<SkinEntry>(() =>
   skinEntries.value.find(e => e.key === activeSkinKey.value) ?? skinEntries.value[0]!,
 )
 
-/** Always resolves to a renderable NoteSkin (falls back to official Flat when an invalid custom skin is being inspected). */
-export const activeSkin = computed<NoteSkin>(() => activeSkinEntry.value.compiled ?? flatDesigns)
+/** Resolves to the compiled skin, or an empty transparent skin when the active skin failed compilation. */
+export const activeSkin = computed<NoteSkin>(() => activeSkinEntry.value.compiled ?? EMPTY_SKIN)
 
 export const officialSkin = flatDesigns
 export const officialSkinDocument = flatSkin
@@ -198,49 +198,12 @@ export function removeCustomSkin(key: string) {
   scheduleDispose(target.loaded)
 }
 
-export function setFallbackToFlat(enabled: boolean) {
-  fallbackToFlat.value = enabled
-  // Re-diagnose and recompile all custom entries against the updated fallback setting,
-  // preserving any prior image/resource loading errors so broken skins stay invalid.
-  skinEntries.value = skinEntries.value.map((entry) => {
-    if (entry.source !== 'custom')
-      return entry
-    const resourceErrors = entry.diagnosis.errors.filter(e => e.code === 'resource')
-    const baseDiagnosis = diagnoseSkin(entry.rawJson, { fallback: enabled })
-    const diagnosis: SkinDiagnosis = resourceErrors.length > 0
-      ? {
-          ...baseDiagnosis,
-          valid: false,
-          errors: [...baseDiagnosis.errors, ...resourceErrors],
-        }
-      : baseDiagnosis
-    let compiled: NoteSkin | null = null
-    if (diagnosis.valid && entry.loaded) {
-      try {
-        compiled = compileSkin(entry.loaded, enabled ? flatDesigns : undefined)
-      }
-      catch {
-        compiled = null
-      }
-    }
-    else if (diagnosis.valid && entry.document && baseDiagnosis.stats.imagePaths.length === 0) {
-      try {
-        compiled = compileSkin(entry.document, enabled ? flatDesigns : undefined)
-      }
-      catch {
-        compiled = null
-      }
-    }
-    return { ...entry, diagnosis, compiled }
-  })
-}
-
 interface BuildEntryParams {
   key?: string
   rawJson: unknown
   source: 'official' | 'custom'
   originLabel: string
-  fallbackName: string
+  defaultName: string
   resolve?: (path: string) => Promise<Uint8Array>
   baseURL?: string | URL
   rawFiles?: Map<string, Uint8Array>
@@ -249,7 +212,7 @@ interface BuildEntryParams {
 }
 
 async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
-  const diagnosis = diagnoseSkin(params.rawJson, { fallback: fallbackToFlat.value })
+  const diagnosis = diagnoseSkin(params.rawJson)
   const doc = diagnosis.skin
   const byteSizes = new Map<string, number>()
 
@@ -257,7 +220,7 @@ async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
   let compiled: NoteSkin | null = null
   let resourceError: string | null = null
 
-  if (doc && !diagnosis.errors.some(e => e.code !== 'missing-required-slots' && e.code !== 'missing-feedback-slots')) {
+  if (doc && diagnosis.valid) {
     try {
       loaded = await loadSkinResources(doc, {
         baseURL: params.baseURL,
@@ -269,9 +232,7 @@ async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
           }
           : undefined,
       })
-      if (diagnosis.valid) {
-        compiled = compileSkin(loaded, fallbackToFlat.value ? flatDesigns : undefined)
-      }
+      compiled = compileSkin(loaded)
     }
     catch (err) {
       resourceError = err instanceof Error ? err.message : String(err)
@@ -298,8 +259,8 @@ async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
     : { assets: [], totalAssetBytes: 0 }
 
   const rawObj = params.rawJson && typeof params.rawJson === 'object' ? params.rawJson as Record<string, unknown> : null
-  const id = doc?.id ?? (typeof rawObj?.id === 'string' ? rawObj.id : params.fallbackName.replace(/\.[^.]+$/, ''))
-  const name = doc?.name ?? (typeof rawObj?.name === 'string' ? rawObj.name : params.fallbackName)
+  const id = doc?.id ?? (typeof rawObj?.id === 'string' ? rawObj.id : params.defaultName.replace(/\.[^.]+$/, ''))
+  const name = doc?.name ?? (typeof rawObj?.name === 'string' ? rawObj.name : params.defaultName)
   const key = params.key ?? (params.source === 'official' ? `official:${id}` : `custom:${id}:${Date.now().toString(36)}`)
   const meta = metaRecord(doc?.meta)
 
@@ -344,7 +305,7 @@ export async function importSkinFromJsonText(text: string, filename = 'custom.sk
       rawJson,
       source: 'custom',
       originLabel: options?.originLabel ?? `JSON · ${filename}`,
-      fallbackName: filename,
+      defaultName: filename,
       rawFiles,
     })
     upsertEntry(entry, true)
@@ -407,7 +368,7 @@ export async function importSkinFromZip(file: Blob, filename = 'skin.cytoidskin'
       rawJson,
       source: 'custom',
       originLabel: options?.originLabel ?? `Package · ${filename}`,
-      fallbackName: filename,
+      defaultName: filename,
       rawFiles,
       resolve: async (relPath) => {
         const normalized = normalizePath(relPath)
@@ -481,7 +442,7 @@ export async function importSkinFromFileList(files: FileList | File[], folderNam
       rawJson,
       source: 'custom',
       originLabel: `Folder · ${labelName}`,
-      fallbackName: labelName,
+      defaultName: labelName,
       rawFiles,
       resolve: async (relPath) => {
         const normalized = normalizePath(relPath)
@@ -584,7 +545,7 @@ export async function loadFromDirectoryHandle(handle: FileSystemDirectoryHandle,
       rawJson,
       source: 'custom',
       originLabel: `Live Folder · ${handle.name}`,
-      fallbackName: handle.name,
+      defaultName: handle.name,
       rawFiles,
       dirHandle: handle,
       dirSignature: directorySignature(files),
@@ -673,7 +634,7 @@ export async function importSkinFromUrl(url: string): Promise<SkinEntry> {
       rawJson,
       source: 'custom',
       originLabel: `URL · ${resolved.host}`,
-      fallbackName: resolved.pathname.split('/').pop() || 'remote.skin.json',
+      defaultName: resolved.pathname.split('/').pop() || 'remote.skin.json',
       baseURL: resolved,
     })
     upsertEntry(entry, true)

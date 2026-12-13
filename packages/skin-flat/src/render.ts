@@ -34,7 +34,7 @@ export function createContext(kind: NoteKind, o: ContextOptions = {}): DrawConte
 }
 
 export function renderJudgement(grade: Grade, t: number, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin[ctx.kind].feedback.judgement[grade].draw(t, ctx)
+  return skin[ctx.kind].feedback.judgement[grade]?.draw(t, ctx) ?? { type: 'group', children: [] }
 }
 
 export function renderNote(kind: NoteKind, state: NoteState, ctx: DrawContext = createContext(kind), options: RenderOptions = {}): SceneNode {
@@ -48,6 +48,8 @@ export function renderNote(kind: NoteKind, state: NoteState, ctx: DrawContext = 
  */
 export function holdBodyAlpha(kind: NoteKind, state: NoteState, skin: NoteSkin = designs): number {
   const d = skin[kind]
+  if (!d.body)
+    return 0
   switch (state.phase) {
     case 'enter':
     case 'holding':

@@ -199,8 +199,8 @@ function sequenceDetector(skin: Skin): (id: string) => boolean {
   return visit
 }
 
-/** Incomplete kinds inherit their note design and each feedback mode from the fallback. */
-export function compileSkin(json: unknown, fallback?: NoteSkin): NoteSkin {
+/** Compile a skin document directly; unbound slots are omitted and render transparent. */
+export function compileSkin(json: unknown): NoteSkin {
   const loaded = json instanceof LoadedSkin ? json : new LoadedSkin(parseSkin(json), new Map())
   const skin = loaded.document
   validateSkin(skin)
@@ -209,60 +209,40 @@ export function compileSkin(json: unknown, fallback?: NoteSkin): NoteSkin {
   const designs = {} as NoteSkin
 
   const feedbackOf = (kind: NoteKind): FeedbackSkin => {
-    const feedback = {} as FeedbackSkin
-    const bindings = feedbackBindings(kind)
-    for (const view of ['judgement', 'timing', 'combined'] as const) {
-      const slots = bindings.filter(binding => binding.view === view)
-      const missing = slots.filter(binding => !Object.hasOwn(skin.slots, binding.name))
-      if (missing.length) {
-        if (!fallback)
-          throw new Error(`${kind}: feedback:${view}: missing required slots: ${missing.map(binding => binding.name).join(', ')}`)
-        Object.assign(feedback, { [view]: fallback[kind].feedback[view] })
+    const feedback: FeedbackSkin = { judgement: {}, timing: {}, combined: {} }
+    for (const binding of feedbackBindings(kind)) {
+      const slot = skin.slots[binding.name]
+      if (!slot)
         continue
+      const contract = slotRegistry.get(binding.name)!
+      if (slot.period !== undefined)
+        throw new Error(`${binding.name}: period is only valid on loop slots`)
+      const draw = build(slot.animation)
+      const clip: Clip = {
+        id: contract.id,
+        mode: 'once',
+        duration: contract.duration,
+        ...(hasSequence(slot.animation) ? { includeStart: true } : {}),
+        ...(slot.note ? { note: slot.note } : {}),
+        draw(t, ctx) {
+          if (!Number.isFinite(t))
+            throw new Error(`${binding.name}: driver must be finite`)
+          return draw(t / contract.duration, { ...ctx, grade: binding.grade }, resolveInputs(ctx), { elapsed: t, duration: contract.duration })
+        },
       }
-      const entries: Record<string, Clip | Record<string, Clip>> = {}
-      for (const binding of slots) {
-        const slot = skin.slots[binding.name]!
-        const contract = slotRegistry.get(binding.name)!
-        const draw = build(slot.animation)
-        const clip: Clip = {
-          id: contract.id,
-          mode: 'once',
-          duration: contract.duration,
-          ...(hasSequence(slot.animation) ? { includeStart: true } : {}),
-          ...(slot.note ? { note: slot.note } : {}),
-          draw(t, ctx) {
-            if (!Number.isFinite(t))
-              throw new Error(`${binding.name}: driver must be finite`)
-            return draw(t / contract.duration, { ...ctx, grade: binding.grade }, resolveInputs(ctx), { elapsed: t, duration: contract.duration })
-          },
-        }
-        if (binding.timing)
-          ((entries[binding.grade] ??= {}) as Record<string, Clip>)[binding.timing] = clip
-        else entries[binding.grade] = clip
+      if (binding.view === 'judgement') {
+        feedback.judgement[binding.grade] = clip
       }
-      Object.assign(feedback, { [view]: entries })
+      else if (binding.timing) {
+        const view = feedback[binding.view]
+        const grade = binding.grade as keyof typeof view
+        ;(view[grade] ??= {})[binding.timing] = clip
+      }
     }
     return feedback
   }
 
   for (const kind of NOTE_KINDS) {
-    const required = ['enter', 'clear:perfect', 'clear:great', 'clear:good', 'clear:bad']
-    if (kind === 'hold' || kind === 'long-hold')
-      required.push('body')
-    if (kind === 'drag-head' || kind === 'click-drag-head')
-      required.push('chainLink')
-    const hasHold = ['press', 'loopUnder', 'loopOver', 'progress'].some(path => Object.hasOwn(skin.slots, `${kind}:${path}`))
-    if (hasHold)
-      required.push('press', 'progress')
-    const missing = required.filter(path => !Object.hasOwn(skin.slots, `${kind}:${path}`))
-    if (missing.length) {
-      if (fallback) {
-        designs[kind] = fallback[kind]
-        continue
-      }
-      throw new Error(`${kind}: missing required slots: ${missing.join(', ')}`)
-    }
     const clip = (path: string): Clip | undefined => {
       const name = `${kind}:${path}`
       const binding = skin.slots[name]
@@ -291,61 +271,85 @@ export function compileSkin(json: unknown, fallback?: NoteSkin): NoteSkin {
         },
       }
     }
+
+    const clear: NoteSkin[NoteKind]['clear'] = {}
+    for (const grade of ['perfect', 'great', 'good', 'bad'] as const) {
+      const c = clip(`clear:${grade}`)
+      if (c)
+        clear[grade] = c
+    }
+
     const design: NoteSkin[NoteKind] = {
       kind,
       feedback: feedbackOf(kind),
-      enter: clip('enter')!,
-      clear: { perfect: clip('clear:perfect')!, great: clip('clear:great')!, good: clip('clear:good')!, bad: clip('clear:bad')! },
+      clear,
     }
-    if (kind === 'hold' || kind === 'long-hold') {
-      const draw = build(skin.slots[`${kind}:body`]!.animation)
-      design.body = {
-        draw(options, context) {
-          const ctx = { ...context, kind, grade: undefined }
-          const inputs = resolveBodyInputs(ctx, options)
-          const node = draw(inputs.progress!, ctx, inputs, { elapsed: inputs.elapsed!, duration: inputs.duration! || 1 })
-          // Hold bodies are authored along +y, independent of scan/color direction.
-          return kind === 'hold' && ctx.bodyDirection === 'up'
-            ? { type: 'group', transform: { scaleY: -1 }, children: [node] }
-            : node
-        },
-      }
-    }
-    if (kind === 'drag-head' || kind === 'click-drag-head') {
-      const binding = skin.slots[`${kind}:chainLink`]!
-      if (binding.period !== undefined && binding.period < 0)
-        throw new Error(`${kind}:chainLink: period must be >= 0`)
-      const contract = slotRegistry.get(`${kind}:chainLink`)!
-      const period = binding.period ?? contract.duration
-      const draw = build(binding.animation)
-      design.chainLink = {
-        draw(options, context) {
-          const ctx = { ...context, kind, grade: undefined }
-          const inputs = resolveChainInputs(ctx, options)
-          const t = inputs.elapsed!
-          const p = slotProgress(contract, t, period)
-          return draw(p, ctx, inputs, { elapsed: p * period, duration: period })
-        },
-      }
-    }
+
+    const enter = clip('enter')
+    if (enter)
+      design.enter = enter
     const exit = clip('exit')
-    const miss = clip('miss')
     if (exit)
       design.exit = exit
+    const miss = clip('miss')
     if (miss)
       design.miss = miss
     const active = clip('active')
     if (active)
       design.active = active
-    if (hasHold) {
-      design.hold = { press: clip('press')!, progress: clip('progress')! }
-      const under = clip('loopUnder')
-      const over = clip('loopOver')
-      if (under)
-        design.hold.loopUnder = under
-      if (over)
-        design.hold.loopOver = over
+
+    if (kind === 'hold' || kind === 'long-hold') {
+      const bodyBinding = skin.slots[`${kind}:body`]
+      if (bodyBinding) {
+        if (bodyBinding.period !== undefined)
+          throw new Error(`${kind}:body: period is only valid on loop slots`)
+        const draw = build(bodyBinding.animation)
+        design.body = {
+          draw(options, context) {
+            const ctx = { ...context, kind, grade: undefined }
+            const inputs = resolveBodyInputs(ctx, options)
+            const node = draw(inputs.progress!, ctx, inputs, { elapsed: inputs.elapsed!, duration: inputs.duration! || 1 })
+            // Hold bodies are authored along +y, independent of scan/color direction.
+            return kind === 'hold' && ctx.bodyDirection === 'up'
+              ? { type: 'group', transform: { scaleY: -1 }, children: [node] }
+              : node
+          },
+        }
+      }
+      const press = clip('press')
+      const progress = clip('progress')
+      const loopUnder = clip('loopUnder')
+      const loopOver = clip('loopOver')
+      if (press || progress || loopUnder || loopOver) {
+        design.hold = {
+          ...(press ? { press } : {}),
+          ...(loopUnder ? { loopUnder } : {}),
+          ...(loopOver ? { loopOver } : {}),
+          ...(progress ? { progress } : {}),
+        }
+      }
     }
+
+    if (kind === 'drag-head' || kind === 'click-drag-head') {
+      const binding = skin.slots[`${kind}:chainLink`]
+      if (binding) {
+        if (binding.period !== undefined && binding.period < 0)
+          throw new Error(`${kind}:chainLink: period must be >= 0`)
+        const contract = slotRegistry.get(`${kind}:chainLink`)!
+        const period = binding.period ?? contract.duration
+        const draw = build(binding.animation)
+        design.chainLink = {
+          draw(options, context) {
+            const ctx = { ...context, kind, grade: undefined }
+            const inputs = resolveChainInputs(ctx, options)
+            const t = inputs.elapsed!
+            const p = slotProgress(contract, t, period)
+            return draw(p, ctx, inputs, { elapsed: p * period, duration: period })
+          },
+        }
+      }
+    }
+
     designs[kind] = design
   }
   return designs

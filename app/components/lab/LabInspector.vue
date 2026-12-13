@@ -10,6 +10,7 @@ import {
   group,
   noteTiming,
   renderFeedback,
+  slotRegistry,
   TIMED_GRADES,
   TIMINGS,
 } from '@cytoid/notes'
@@ -61,9 +62,9 @@ function feedbackClipsOf(skin: NoteSkin, kind: NoteKind): Clip[] {
   const fb = skin[kind].feedback
   return [
     ...GRADES.map(grade => fb.judgement[grade]),
-    ...TIMED_GRADES.flatMap(grade => TIMINGS.map(tm => fb.timing[grade][tm])),
-    ...TIMED_GRADES.flatMap(grade => TIMINGS.map(tm => fb.combined[grade][tm])),
-  ]
+    ...TIMED_GRADES.flatMap(grade => TIMINGS.map(tm => fb.timing[grade]?.[tm])),
+    ...TIMED_GRADES.flatMap(grade => TIMINGS.map(tm => fb.combined[grade]?.[tm])),
+  ].filter((clip): clip is Clip => clip != null)
 }
 
 const standardClips = computed(() => clipsOf(activeSkin.value[props.kind]))
@@ -78,6 +79,10 @@ const rawAnimationIds = computed(() => {
 
 const validClipIds = computed(() => {
   const set = new Set<string>()
+  for (const contract of slotRegistry.values()) {
+    if (contract.kind === props.kind)
+      set.add(contract.id)
+  }
   for (const c of standardClips.value)
     set.add(c.id)
   if (hasHoldBody.value)
@@ -92,12 +97,13 @@ const validClipIds = computed(() => {
 })
 
 const clipItems = computed<SelectItem[][]>(() => {
-  const groups: SelectItem[][] = [
-    [
+  const groups: SelectItem[][] = []
+  if (standardClips.value.length > 0) {
+    groups.push([
       { type: 'label', label: 'Note clips' },
       ...standardClips.value.map(c => ({ label: c.id, value: c.id })),
-    ],
-  ]
+    ])
+  }
 
   const parametric: SelectItem[] = []
   if (hasHoldBody.value)
@@ -181,6 +187,8 @@ function resolveTarget(
   }
 
   if (id === 'hold-body' && (props.kind === 'hold' || props.kind === 'long-hold')) {
+    if (!skin[props.kind].body)
+      return null
     return {
       id: 'hold-body',
       mode: 'progress',
@@ -196,6 +204,8 @@ function resolveTarget(
   }
 
   if (id === 'chain-link' && (props.kind === 'drag-head' || props.kind === 'click-drag-head')) {
+    if (!skin[props.kind].chainLink)
+      return null
     const period = doc?.slots[`${props.kind}:chainLink`]?.period ?? noteTiming.chainLinkLoop
     return {
       id: 'chain-link',
@@ -257,13 +267,11 @@ const activeTarget = computed<ResolvedClipTarget>(() => {
   )
   if (resolved)
     return resolved
-  const fallback = standardClips.value[0]!
   return {
-    id: fallback.id,
-    mode: fallback.mode,
-    duration: fallback.duration,
-    clip: fallback,
-    note: fallback.note,
+    id: clipId.value || 'enter',
+    mode: 'normalized',
+    duration: 1,
+    note: 'This slot is not defined by the active skin and renders transparent.',
   }
 })
 

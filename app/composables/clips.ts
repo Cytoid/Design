@@ -19,7 +19,7 @@ export const DEMO_HOLD_SECONDS = 1.8
 export function lifecycle(kind: NoteKind, time: number, grade: Grade, timing?: Timing, skin: NoteSkin = designs): { state: NoteState | null, label: string, t: number, span: number } {
   const miss = grade === 'miss'
   const exit = miss && skin[kind].exit != null
-  const hold = skin[kind].hold && !miss ? DEMO_HOLD_SECONDS : 0
+  const hold = (kind === 'hold' || kind === 'long-hold') && !miss ? DEMO_HOLD_SECONDS : 0
   const late = exit ? (kind.startsWith('drop-') ? tokens.time.exit.drop.duration : MISS_DEADLINE) : 0
   const clear = tokens.time.clear[grade]
   const t = time % (1.5 + hold + late + clear + 0.65)

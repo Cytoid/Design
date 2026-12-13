@@ -18,13 +18,12 @@ export interface SkinDiagnostic {
   animation?: string
 }
 
-export type SlotCoverageStatus = 'bound' | 'fallback' | 'missing' | 'optional-unbound'
+export type SlotCoverageStatus = 'bound' | 'unbound'
 
 export interface SlotCoverageEntry {
   slot: string
   kind: NoteKind
   path: string
-  required: boolean
   status: SlotCoverageStatus
   animation?: string
   period?: number
@@ -39,8 +38,7 @@ export interface SkinStats {
   animationCount: number
   slotCount: number
   boundSlotCount: number
-  fallbackSlotCount: number
-  missingSlotCount: number
+  unboundSlotCount: number
   imagePaths: string[]
   usesImages: boolean
   usesSequences: boolean
@@ -73,8 +71,7 @@ function emptyStats(): SkinStats {
     animationCount: 0,
     slotCount: 0,
     boundSlotCount: 0,
-    fallbackSlotCount: 0,
-    missingSlotCount: 0,
+    unboundSlotCount: 0,
     imagePaths: [],
     usesImages: false,
     usesSequences: false,
@@ -105,35 +102,21 @@ function checkBudget(json: unknown): string | null {
   return visit(json, 0)
 }
 
-function requiredSlotPaths(kind: NoteKind, slots: Record<string, unknown>): Set<string> {
-  const req = new Set(['enter', 'clear:perfect', 'clear:great', 'clear:good', 'clear:bad'])
-  if (kind === 'hold' || kind === 'long-hold')
-    req.add('body')
-  if (kind === 'drag-head' || kind === 'click-drag-head')
-    req.add('chainLink')
-  const hasHold = ['press', 'loopUnder', 'loopOver', 'progress'].some(p => Object.hasOwn(slots, `${kind}:${p}`))
-  if (hasHold) {
-    req.add('press')
-    req.add('progress')
-  }
-  return req
-}
-
 function isFxSlot(path: string): boolean {
   return path.startsWith('clear:') || path === 'miss' || path.startsWith('feedback:')
 }
 
-/** Slots backed by a dedicated additive mesh in PR #110 (`FlatClearFx` + `FlatHoldNoteRenderer`). */
+/** Slots backed by a dedicated additive mesh in the Cytoid Skin Runtime (`FlatClearFx` + `FlatHoldNoteRenderer`). */
 function supportsAdditiveSink(path: string): boolean {
   return isFxSlot(path) || path === 'press' || path === 'loopUnder'
 }
 
-/** Slots registered in the schema v2 contract but skipped / never queried by PR #110 renderers. */
+/** Slots registered in the schema v2 contract but skipped / never queried by the Cytoid Skin Runtime. */
 function unrenderedSlotReason(kind: NoteKind, path: string): string | null {
   if ((kind === 'hold' || kind === 'long-hold') && path === 'loopOver')
-    return `${kind}:loopOver is skipped by the Cytoid PR #110 runtime (no equivalent sink; loopUnder + press draw on the head mesh and progress draws below heads).`
+    return `${kind}:loopOver is skipped by the Cytoid Skin Runtime (no equivalent sink; loopUnder + press draw on the head mesh and progress draws below heads).`
   if (kind === 'click-drag-head' && path === 'active')
-    return 'click-drag-head:active is never rendered by the Cytoid PR #110 runtime (only drag-head:active is drawn; click-drag chains use the engine-drawn FlatDragIndicator).'
+    return 'click-drag-head:active is never rendered by the Cytoid Skin Runtime (only drag-head:active is drawn; click-drag chains use the engine-drawn FlatDragIndicator).'
   return null
 }
 
@@ -332,11 +315,10 @@ function collectImagePaths(skin: Skin): string[] {
 
 /**
  * Non-throwing full diagnostic pass for skin authoring and validation UI.
- * Reports all schema issues, semantic errors, slot coverage (with/without fallback),
+ * Reports all schema issues, semantic errors, slot coverage,
  * and Cytoid skin standard compliance notices.
  */
-export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}): SkinDiagnosis {
-  const fallback = options.fallback ?? true
+export function diagnoseSkin(json: unknown): SkinDiagnosis {
   const errors: SkinDiagnostic[] = []
   const warnings: SkinDiagnostic[] = []
 
@@ -407,8 +389,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
   const slots: SlotCoverageEntry[] = []
 
   let boundSlotCount = 0
-  let fallbackSlotCount = 0
-  let missingSlotCount = 0
+  let unboundSlotCount = 0
   let maxDrawDepth = 0
   let anyImages = imagePaths.length > 0
   let anySequences = false
@@ -417,19 +398,6 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
   let warnedAdd = false
 
   for (const kind of NOTE_KINDS) {
-    const reqPaths = requiredSlotPaths(kind, skin.slots)
-    const missingRequired = [...reqPaths].filter(p => !Object.hasOwn(skin.slots, `${kind}:${p}`))
-    const kindInherited = missingRequired.length > 0
-
-    if (kindInherited && !fallback) {
-      errors.push({
-        code: 'missing-required-slots',
-        severity: 'error',
-        path: `slots.${kind}`,
-        message: `${kind}: missing required slots: ${missingRequired.join(', ')}`,
-      })
-    }
-
     // Core note slots
     const corePaths: string[] = ['enter', 'clear:perfect', 'clear:great', 'clear:good', 'clear:bad', 'exit', 'miss']
     if (kind === 'drag-head' || kind === 'click-drag-head')
@@ -440,25 +408,13 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
     for (const path of corePaths) {
       const slotName = `${kind}:${path}`
       const binding = skin.slots[slotName]
-      const required = reqPaths.has(path)
       const info = binding ? analyses.get(binding.animation) : undefined
-      let status: SlotCoverageStatus
-      if (kindInherited) {
-        status = fallback ? 'fallback' : (binding ? 'bound' : (required ? 'missing' : 'optional-unbound'))
-      }
-      else if (binding) {
-        status = 'bound'
-      }
-      else {
-        status = required ? 'missing' : 'optional-unbound'
-      }
+      const status: SlotCoverageStatus = binding ? 'bound' : 'unbound'
 
       if (status === 'bound')
         boundSlotCount++
-      else if (status === 'fallback')
-        fallbackSlotCount++
-      else if (status === 'missing')
-        missingSlotCount++
+      else
+        unboundSlotCount++
 
       const drawDepth = info?.drawDepth ?? 0
       maxDrawDepth = Math.max(maxDrawDepth, drawDepth)
@@ -473,7 +429,6 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
         slot: slotName,
         kind,
         path,
-        required,
         status,
         animation: binding?.animation,
         period: binding?.period,
@@ -502,7 +457,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
               severity: 'warning',
               slot: slotName,
               animation: binding.animation,
-              message: `${slotName}: the Cytoid PR #110 runtime passes HoldDuration = null for hold:body (duration and remaining resolve to 0 in-game; only long-hold:body receives HoldDuration).`,
+              message: `${slotName}: the Cytoid Skin Runtime passes HoldDuration = null for hold:body (duration and remaining resolve to 0 in-game; only long-hold:body receives HoldDuration).`,
             })
           }
         }
@@ -539,7 +494,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
             severity: 'error',
             slot: slotName,
             animation: binding.animation,
-            message: `${slotName}: nested group depth (${drawDepth}) exceeds the Cytoid PR #110 painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
+            message: `${slotName}: nested group depth (${drawDepth}) exceeds the Cytoid Skin Runtime painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
           })
         }
         if (info.usesIsolate && !warnedIsolate) {
@@ -559,7 +514,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
               severity: 'warning',
               slot: slotName,
               animation: binding.animation,
-              message: `${slotName}: blend: "add" has no additive sink on this slot in the Cytoid PR #110 runtime and degrades to normal blending in-game.`,
+              message: `${slotName}: blend: "add" has no additive sink on this slot in the Cytoid Skin Runtime and degrades to normal blending in-game.`,
             })
           }
           else if (!warnedAdd) {
@@ -576,14 +531,14 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
       }
     }
 
-    // Complete kinds without optional exit / hold-holding slots render nothing in PR #110 (no fallback to enter(1)).
-    if (!kindInherited) {
+    // Kinds that define `enter` without `exit` or hold-holding layers render transparent during those phases in the Cytoid Skin Runtime.
+    if (Object.hasOwn(skin.slots, `${kind}:enter`)) {
       if (!Object.hasOwn(skin.slots, `${kind}:exit`)) {
         warnings.push({
           code: 'unbound-exit',
           severity: 'warning',
           slot: `${kind}:exit`,
-          message: `${kind}: no ${kind}:exit slot is bound; the Cytoid PR #110 runtime has no fallback to enter(1) and renders nothing once the note passes the hit time.`,
+          message: `${kind}: no ${kind}:exit slot is bound; the Cytoid Skin Runtime renders nothing once the note passes the hit time.`,
         })
       }
       if ((kind === 'hold' || kind === 'long-hold') && !Object.hasOwn(skin.slots, `${kind}:press`) && !Object.hasOwn(skin.slots, `${kind}:progress`)) {
@@ -591,7 +546,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
           code: 'unbound-hold-layers',
           severity: 'warning',
           slot: `${kind}:press`,
-          message: `${kind}: ${kind}:press and ${kind}:progress are unbound on a complete hold kind; the Cytoid PR #110 runtime has no fallback and draws neither the head nor the progress ring while holding.`,
+          message: `${kind}: ${kind}:press and ${kind}:progress are unbound; the Cytoid Skin Runtime draws neither the head nor the progress ring while holding.`,
         })
       }
     }
@@ -612,111 +567,91 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
           severity: 'info',
           slot: `${kind}:miss`,
           animation: skin.slots[`${kind}:miss`]!.animation,
-          message: `${kind}:miss is retained for Classic skins; the Cytoid PR #110 Flat runtime owns miss visuals via ${kind}:exit + ${kind}:feedback:judgement:miss and does not play ${kind}:miss.`,
+          message: `${kind}:miss is retained for Classic skins; the Cytoid Skin Runtime Flat renderer owns miss visuals via ${kind}:exit + ${kind}:feedback:judgement:miss and does not play ${kind}:miss.`,
         })
       }
     }
 
     // Feedback slots per (kind, view)
     const fbBindings = feedbackBindings(kind)
-    for (const view of ['judgement', 'timing', 'combined'] as const) {
-      const groupBindings = fbBindings.filter(b => b.view === view)
-      const missingFb = groupBindings.filter(b => !Object.hasOwn(skin.slots, b.name))
-      const fbInherited = kindInherited || missingFb.length > 0
+    for (const fb of fbBindings) {
+      const binding = skin.slots[fb.name]
+      const info = binding ? analyses.get(binding.animation) : undefined
+      const status: SlotCoverageStatus = binding ? 'bound' : 'unbound'
 
-      if (!kindInherited && missingFb.length > 0 && !fallback) {
-        errors.push({
-          code: 'missing-feedback-slots',
-          severity: 'error',
-          path: `slots.${kind}.feedback.${view}`,
-          message: `${kind}: feedback:${view}: missing required slots: ${missingFb.map(b => b.name).join(', ')}`,
-        })
-      }
+      if (status === 'bound')
+        boundSlotCount++
+      else
+        unboundSlotCount++
 
-      for (const fb of groupBindings) {
-        const binding = skin.slots[fb.name]
-        const info = binding ? analyses.get(binding.animation) : undefined
-        const status: SlotCoverageStatus = fbInherited
-          ? (fallback ? 'fallback' : (binding ? 'bound' : 'missing'))
-          : 'bound'
+      const drawDepth = info?.drawDepth ?? 0
+      maxDrawDepth = Math.max(maxDrawDepth, drawDepth)
+      if (info?.usesImages)
+        anyImages = true
+      if (info?.usesSequence)
+        anySequences = true
+      if (info?.usesCurvedDash)
+        anyCurvedDash = true
 
-        if (status === 'bound')
-          boundSlotCount++
-        else if (status === 'fallback')
-          fallbackSlotCount++
-        else if (status === 'missing')
-          missingSlotCount++
+      slots.push({
+        slot: fb.name,
+        kind,
+        path: fb.name.slice(kind.length + 1),
+        status,
+        animation: binding?.animation,
+        usesImages: info?.usesImages ?? false,
+        usesSequence: info?.usesSequence ?? false,
+        usesCurvedDash: info?.usesCurvedDash ?? false,
+        drawDepth,
+      })
 
-        const drawDepth = info?.drawDepth ?? 0
-        maxDrawDepth = Math.max(maxDrawDepth, drawDepth)
-        if (info?.usesImages)
-          anyImages = true
-        if (info?.usesSequence)
-          anySequences = true
-        if (info?.usesCurvedDash)
-          anyCurvedDash = true
-
-        slots.push({
-          slot: fb.name,
-          kind,
-          path: fb.name.slice(kind.length + 1),
-          required: true,
-          status,
-          animation: binding?.animation,
-          usesImages: info?.usesImages ?? false,
-          usesSequence: info?.usesSequence ?? false,
-          usesCurvedDash: info?.usesCurvedDash ?? false,
-          drawDepth,
-        })
-
-        if (binding && info) {
-          if (info.usesCurvedDash) {
-            warnings.push({
-              code: 'curved-dash',
-              severity: 'warning',
-              slot: fb.name,
-              animation: binding.animation,
-              message: `${fb.name}: dashed arc/poly frames are not supported by the Cytoid skin standard.`,
-            })
-          }
-          if (info.usesRingDash) {
-            warnings.push({
-              code: 'ring-dash',
-              severity: 'warning',
-              slot: fb.name,
-              animation: binding.animation,
-              message: `${fb.name}: dash on a ring frame is ignored by the Cytoid skin standard and renders solid.`,
-            })
-          }
-          if (drawDepth > MAX_DRAW_DEPTH) {
-            errors.push({
-              code: 'draw-depth',
-              severity: 'error',
-              slot: fb.name,
-              animation: binding.animation,
-              message: `${fb.name}: nested group depth (${drawDepth}) exceeds the Cytoid PR #110 painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
-            })
-          }
-          if (info.usesIsolate && !warnedIsolate) {
-            warnedIsolate = true
-            warnings.push({
-              code: 'isolate-approx',
-              severity: 'info',
-              slot: fb.name,
-              animation: binding.animation,
-              message: 'isolate groups are approximated by opacity folding in the Cytoid skin standard; offscreen compositing is not enabled on device.',
-            })
-          }
-          if (info.usesAddBlend && !warnedAdd) {
-            warnedAdd = true
-            warnings.push({
-              code: 'blend-add',
-              severity: 'info',
-              slot: fb.name,
-              animation: binding.animation,
-              message: 'blend: "add" layers route to a separate additive mesh in the Cytoid skin standard; layer interleaving with normal layers is not preserved.',
-            })
-          }
+      if (binding && info) {
+        if (info.usesCurvedDash) {
+          warnings.push({
+            code: 'curved-dash',
+            severity: 'warning',
+            slot: fb.name,
+            animation: binding.animation,
+            message: `${fb.name}: dashed arc/poly frames are not supported by the Cytoid skin standard.`,
+          })
+        }
+        if (info.usesRingDash) {
+          warnings.push({
+            code: 'ring-dash',
+            severity: 'warning',
+            slot: fb.name,
+            animation: binding.animation,
+            message: `${fb.name}: dash on a ring frame is ignored by the Cytoid skin standard and renders solid.`,
+          })
+        }
+        if (drawDepth > MAX_DRAW_DEPTH) {
+          errors.push({
+            code: 'draw-depth',
+            severity: 'error',
+            slot: fb.name,
+            animation: binding.animation,
+            message: `${fb.name}: nested group depth (${drawDepth}) exceeds the Cytoid Skin Runtime painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
+          })
+        }
+        if (info.usesIsolate && !warnedIsolate) {
+          warnedIsolate = true
+          warnings.push({
+            code: 'isolate-approx',
+            severity: 'info',
+            slot: fb.name,
+            animation: binding.animation,
+            message: 'isolate groups are approximated by opacity folding in the Cytoid skin standard; offscreen compositing is not enabled on device.',
+          })
+        }
+        if (info.usesAddBlend && !warnedAdd) {
+          warnedAdd = true
+          warnings.push({
+            code: 'blend-add',
+            severity: 'info',
+            slot: fb.name,
+            animation: binding.animation,
+            message: 'blend: "add" layers route to a separate additive mesh in the Cytoid skin standard; layer interleaving with normal layers is not preserved.',
+          })
         }
       }
     }
@@ -742,8 +677,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
       animationCount: Object.keys(skin.animations).length,
       slotCount: slots.length,
       boundSlotCount,
-      fallbackSlotCount,
-      missingSlotCount,
+      unboundSlotCount,
       imagePaths,
       usesImages: anyImages,
       usesSequences: anySequences,

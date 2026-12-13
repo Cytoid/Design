@@ -63,7 +63,7 @@ describe('fps sequences', () => {
   it('fits an fps-less enter sequence to any approach duration', () => {
     const skin = fragment()
     skin.animations.sequence = { type: 'sequence', frames: ['a', 'b', 'c', 'd'] }
-    const enter = compileSkin(complete(skin)).click.enter
+    const enter = compileSkin(complete(skin)).click.enter!
     for (const approach of [0.3, 1.2, 4]) {
       for (const [p, expected] of [[0, 1], [0.249, 1], [0.25, 2], [0.5, 3], [0.75, 4], [1, 4]])
         expect(radius(enter.draw(p!, { ...ctx, approach }))).toBe(expected)
@@ -91,10 +91,10 @@ describe('fps sequences', () => {
 
   it('uses actual approach seconds and fixed once-slot seconds without stretching', () => {
     const d = compileSkin(complete(fragment()))
-    expect(radius(d.click.enter.draw(0.5, ctx))).toBe(3) // 1 sec into a 2 sec approach
-    expect(radius(d.click.enter.draw(0.5, { ...ctx, approach: 1 }))).toBe(2)
-    expect(radius(d.click.clear.perfect.draw(0.3, ctx))).toBe(1) // 0.3 sec, not 71% of the sequence
-    expect(radius(d.click.clear.perfect.draw(0.43, ctx))).toBeUndefined()
+    expect(radius(d.click.enter!.draw(0.5, ctx))).toBe(3) // 1 sec into a 2 sec approach
+    expect(radius(d.click.enter!.draw(0.5, { ...ctx, approach: 1 }))).toBe(2)
+    expect(radius(d.click.clear.perfect!.draw(0.3, ctx))).toBe(1) // 0.3 sec, not 71% of the sequence
+    expect(radius(d.click.clear.perfect!.draw(0.43, ctx))).toBeUndefined()
   })
 
   it('holds a short sequence until its parent window ends, and permits a transparent last frame', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bake, rasterize } from '@cytoid/design-tools'
 import { compileSkin, parseSkin } from '@cytoid/notes'
-import { createContext, createPalette, designs, flat, flatSkin, holdBody, longHoldBody } from '@cytoid/skin-flat'
+import { createContext, createPalette, designs, flat, flatSkin, holdBody, holdBodyAlpha, longHoldBody } from '@cytoid/skin-flat'
 import { describe, expect, it, vi } from 'vitest'
 import { holdBody as referenceHold, longHoldBody as referenceLong } from './golden/reference/bodies'
 
@@ -76,11 +76,13 @@ describe('parametric body slots', () => {
     }
   })
 
-  it('requires both body slots and applies whole-kind fallback', () => {
+  it('omits unbound body slots and renders transparent', () => {
     const skin = parseSkin(flatSkin)
     delete skin.slots['hold:body']
-    expect(() => compileSkin(skin)).toThrow(/hold: missing required slots: body/)
-    expect(compileSkin(skin, designs).hold).toBe(designs.hold)
+    const compiled = compileSkin(skin)
+    expect(compiled.hold.body).toBeUndefined()
+    expect(holdBody({ length: 100, progress: 0.2 }, createContext('hold'), compiled)).toEqual({ type: 'group', children: [] })
+    expect(holdBodyAlpha('hold', { phase: 'holding', t: 0, progress: 0.5 }, compiled)).toBe(0)
   })
 
   it('rejects body inputs in note slots, including indirect animation references', () => {

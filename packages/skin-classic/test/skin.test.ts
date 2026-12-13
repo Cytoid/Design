@@ -140,9 +140,9 @@ interface SampledClip { name: string, clip: Clip }
 /** Every clip the compiled Classic design binds for one kind. */
 function boundClips(kind: NoteKind): SampledClip[] {
   const design = compiled[kind]
-  const out: SampledClip[] = [{ name: 'enter', clip: design.enter }]
+  const out: SampledClip[] = [{ name: 'enter', clip: design.enter! }]
   for (const grade of ['perfect', 'great', 'good', 'bad'] as const)
-    out.push({ name: `clear:${grade}`, clip: design.clear[grade] })
+    out.push({ name: `clear:${grade}`, clip: design.clear[grade]! })
   if (design.miss)
     out.push({ name: 'miss', clip: design.miss })
   if (design.exit)
@@ -150,19 +150,21 @@ function boundClips(kind: NoteKind): SampledClip[] {
   if (design.active)
     out.push({ name: 'active', clip: design.active })
   if (design.hold) {
-    out.push({ name: 'hold.press', clip: design.hold.press })
+    if (design.hold.press)
+      out.push({ name: 'hold.press', clip: design.hold.press })
     if (design.hold.loopUnder)
       out.push({ name: 'hold.loopUnder', clip: design.hold.loopUnder })
     if (design.hold.loopOver)
       out.push({ name: 'hold.loopOver', clip: design.hold.loopOver })
-    out.push({ name: 'hold.progress', clip: design.hold.progress })
+    if (design.hold.progress)
+      out.push({ name: 'hold.progress', clip: design.hold.progress })
   }
   for (const grade of GRADES)
-    out.push({ name: `feedback:judgement:${grade}`, clip: design.feedback.judgement[grade] })
+    out.push({ name: `feedback:judgement:${grade}`, clip: design.feedback.judgement[grade]! })
   for (const grade of TIMED_GRADES) {
     for (const timing of TIMINGS) {
-      out.push({ name: `feedback:timing:${grade}:${timing}`, clip: design.feedback.timing[grade][timing] })
-      out.push({ name: `feedback:combined:${grade}:${timing}`, clip: design.feedback.combined[grade][timing] })
+      out.push({ name: `feedback:timing:${grade}:${timing}`, clip: design.feedback.timing[grade]![timing]! })
+      out.push({ name: `feedback:combined:${grade}:${timing}`, clip: design.feedback.combined[grade]![timing]! })
     }
   }
   return out
@@ -219,14 +221,14 @@ describe('skin document', () => {
     expect(() => validateSkin(classicSkin)).not.toThrow()
   })
 
-  it('compiles without a fallback', () => {
+  it('compiles cleanly', () => {
     expect(() => compileSkin(classicSkin)).not.toThrow()
     for (const kind of NOTE_KINDS)
       expect(compiled[kind].kind).toBe(kind)
   })
 
-  it('binds every Classic slot itself, so no kind inherits the fallback', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+  it('binds every Classic slot itself', () => {
+    const diagnosis = diagnoseSkin(classicSkin)
     expect(diagnosis.stats.boundSlotCount).toBe(Object.keys(classicSkin.slots).length)
     for (const kind of NOTE_KINDS) {
       const design = compiled[kind]
@@ -249,12 +251,11 @@ describe('skin document', () => {
   })
 
   it('passes the full diagnostic pass with zero errors and zero warnings', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+    const diagnosis = diagnoseSkin(classicSkin)
     expect(diagnosis.errors).toEqual([])
     expect(diagnosis.valid).toBe(true)
     expect(diagnosis.warnings.filter(w => w.severity === 'warning')).toEqual([])
-    expect(diagnosis.stats.missingSlotCount).toBe(0)
-    expect(diagnosis.stats.fallbackSlotCount).toBe(0)
+    expect(diagnosis.stats.boundSlotCount + diagnosis.stats.unboundSlotCount).toBe(diagnosis.stats.slotCount)
     expect(diagnosis.stats.maxDrawDepth).toBeLessThanOrEqual(MAX_DRAW_DEPTH)
     expect(diagnosis.stats.usesImages).toBe(false)
     expect(diagnosis.stats.usesSequences).toBe(false)
@@ -262,7 +263,7 @@ describe('skin document', () => {
   })
 
   it('binds the Classic-only miss effect on all eight non-drop kinds', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+    const diagnosis = diagnoseSkin(classicSkin)
     const notices = diagnosis.warnings.filter(w => w.code === 'miss-classic-only')
     const nonDrop = NOTE_KINDS.filter(kind => !kind.startsWith('drop-'))
     expect(notices.map(w => w.slot).sort()).toEqual(nonDrop.map(kind => `${kind}:miss`).sort())
@@ -270,7 +271,7 @@ describe('skin document', () => {
   })
 
   it('lets the drop kinds ride their exit fade instead of a miss effect', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+    const diagnosis = diagnoseSkin(classicSkin)
     for (const kind of ['drop-click', 'drop-drag'] as const) {
       expect(classicSkin.slots[`${kind}:miss`], `${kind}:miss`).toBeUndefined()
       expect(classicSkin.slots[`${kind}:exit`], `${kind}:exit`).toBeDefined()
@@ -279,14 +280,14 @@ describe('skin document', () => {
   })
 
   it('leaves the runtime-unrendered slots intentionally unbound', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+    const diagnosis = diagnoseSkin(classicSkin)
     for (const slot of ['click-drag-head:active', 'hold:loopOver', 'long-hold:loopOver'])
       expect(classicSkin.slots[slot], slot).toBeUndefined()
     expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
   })
 
-  it('keeps hold:body free of the inputs PR #110 nulls out for short holds', () => {
-    const diagnosis = diagnoseSkin(classicSkin, { fallback: false })
+  it('keeps hold:body free of the inputs the Cytoid Skin Runtime nulls out for short holds', () => {
+    const diagnosis = diagnoseSkin(classicSkin)
     expect(diagnosis.warnings.filter(w => w.code === 'hold-body-duration')).toEqual([])
     const body = classicSkin.animations[classicSkin.slots['hold:body']!.animation]!
     const json = JSON.stringify(body)
@@ -335,7 +336,7 @@ describe('draw sweep', () => {
 describe('classic click enter', () => {
   const ctx = createContext('click')
   const R = radius('click')
-  const clip = compiled.click.enter
+  const clip = compiled.click.enter!
   const at = (p: number): GroupNode => root(clip.draw(p, ctx))
 
   it('ramps the transform scale linearly 0.4 → 1', () => {
@@ -369,7 +370,7 @@ describe('classic hold heads', () => {
   for (const kind of ['hold', 'long-hold'] as const) {
     const ctx = createContext(kind)
     const R = radius(kind)
-    const clip = compiled[kind].enter
+    const clip = compiled[kind].enter!
 
     it(`${kind}: full-size fill from p = 0 under two concentric white rings`, () => {
       for (const p of [0, 0.5, 1]) {
@@ -391,7 +392,7 @@ describe('classic hold heads', () => {
 
   it('hold press eases the head from 1 to 0.85 over 0.2 s', () => {
     const ctx = createContext('hold')
-    const clip = compiled.hold.hold!.press
+    const clip = compiled.hold.hold!.press!
     expect(clip.duration).toBe(0.2)
     expect(root(clip.draw(0, ctx)).transform?.scale).toBeCloseTo(1, 12)
     const mid = root(clip.draw(0.1, ctx)).transform?.scale
@@ -404,7 +405,7 @@ describe('classic hold heads', () => {
   it('hold progress draws two arcs and no background track', () => {
     const ctx = createContext('hold')
     const R = radius('hold')
-    const clip = compiled.hold.hold!.progress
+    const clip = compiled.hold.hold!.progress!
     const arcsAt = (p: number) => leavesOf(clip.draw(p, ctx), 'arc')
 
     for (const p of [0.25, 0.5, 0.75, 1]) {
@@ -454,10 +455,10 @@ describe('classic drag heads and children', () => {
   it('drag head is a solid white disc with a centered 0.4 R dot', () => {
     const ctx = createContext('drag-head')
     const R = radius('drag-head')
-    const node = root(compiled['drag-head'].enter.draw(0, ctx))
+    const node = root(compiled['drag-head'].enter!.draw(0, ctx))
     expect(node.transform?.scale).toBeCloseTo(C.dragInitialScale, 12)
     expect(C.dragInitialScale).toBe(0.7)
-    const circles = leavesOf(compiled['drag-head'].enter.draw(0, ctx), 'circle')
+    const circles = leavesOf(compiled['drag-head'].enter!.draw(0, ctx), 'circle')
     expect(circles).toHaveLength(2)
     expect(circles[0]!.r).toBeCloseTo(R, 9)
     expect(circles[0]!.fill).toBe('#FFFFFF')
@@ -471,10 +472,10 @@ describe('classic drag heads and children', () => {
     it(`${kind} is a single solid bead without a ring`, () => {
       const ctx = createContext(kind)
       const R = radius(kind)
-      const node = root(compiled[kind].enter.draw(0, ctx))
+      const node = root(compiled[kind].enter!.draw(0, ctx))
       expect(node.transform?.scale).toBeCloseTo(C.dragInitialScale, 12)
       expect(node.children).toHaveLength(1)
-      const circles = leavesOf(compiled[kind].enter.draw(0, ctx), 'circle')
+      const circles = leavesOf(compiled[kind].enter!.draw(0, ctx), 'circle')
       expect(circles).toHaveLength(1)
       expect(circles[0]!.r).toBeCloseTo(R * C.dragChildFillR, 9)
       expect(circles[0]!.fill).toBeDefined()
@@ -485,7 +486,7 @@ describe('classic drag heads and children', () => {
   it('click drag head carries a heading-driven arrowhead', () => {
     const heading = 0.7
     const ctx = createContext('click-drag-head', { heading })
-    const node = root(compiled['click-drag-head'].enter.draw(1, ctx))
+    const node = root(compiled['click-drag-head'].enter!.draw(1, ctx))
     const arrowGroups = node.children.filter((c): c is GroupNode => c.type === 'group')
     expect(arrowGroups).toHaveLength(1)
     expect(arrowGroups[0]!.transform?.rotate).toBeCloseTo(heading, 12)
@@ -496,7 +497,7 @@ describe('classic drag heads and children', () => {
     expect(arrows[0]!.points).toHaveLength(4)
 
     // the arrow follows the heading, not the palette
-    const rotated = root(compiled['click-drag-head'].enter.draw(1, createContext('click-drag-head', { heading: -1.2 })))
+    const rotated = root(compiled['click-drag-head'].enter!.draw(1, createContext('click-drag-head', { heading: -1.2 })))
     const other = rotated.children.filter((c): c is GroupNode => c.type === 'group')[0]!
     expect(other.transform?.rotate).toBeCloseTo(-1.2, 12)
   })
@@ -505,7 +506,7 @@ describe('classic drag heads and children', () => {
 describe('classic flick enter', () => {
   const ctx = createContext('flick')
   const R = radius('flick')
-  const clip = compiled.flick.enter
+  const clip = compiled.flick.enter!
   const children = (p: number) => root(clip.draw(p, ctx)).children
 
   it('layers a diamond outline, two inner triangles and two sliding chevrons', () => {
@@ -556,20 +557,20 @@ describe('classic drop capsules', () => {
   it('freezes both drop loops on the first frame', () => {
     for (const kind of ['drop-click', 'drop-drag'] as const) {
       expect(classicSkin.slots[`${kind}:enter`]!.period).toBe(0)
-      expect(compiled[kind].enter.mode).toBe('loop')
-      expect(compiled[kind].enter.duration).toBe(0)
+      expect(compiled[kind].enter!.mode).toBe('loop')
+      expect(compiled[kind].enter!.duration).toBe(0)
     }
   })
 
   it('drop click stacks ring, fill and white core capsules', () => {
-    const capsules = leavesOf(compiled['drop-click'].enter.draw(0, createContext('drop-click')), 'rect')
+    const capsules = leavesOf(compiled['drop-click'].enter!.draw(0, createContext('drop-click')), 'rect')
     expect(capsules).toHaveLength(3)
     expect(capsules.every(c => c.rx !== undefined && c.rx * 2 === c.h)).toBe(true)
     expect(capsules.map(c => c.fill === '#FFFFFF')).toEqual([true, false, true])
   })
 
   it('drop drag stacks ring and fill capsules only', () => {
-    const capsules = leavesOf(compiled['drop-drag'].enter.draw(0, createContext('drop-drag')), 'rect')
+    const capsules = leavesOf(compiled['drop-drag'].enter!.draw(0, createContext('drop-drag')), 'rect')
     expect(capsules).toHaveLength(2)
     expect(capsules.every(c => c.rx !== undefined && c.rx * 2 === c.h)).toBe(true)
     expect(capsules.map(c => c.fill === '#FFFFFF')).toEqual([true, false])
@@ -579,7 +580,7 @@ describe('classic drop capsules', () => {
     for (const kind of ['drop-click', 'drop-drag'] as const) {
       const ctx = createContext(kind)
       const clip = compiled[kind].exit!
-      const capsules = leavesOf(compiled[kind].enter.draw(0, ctx), 'rect').length
+      const capsules = leavesOf(compiled[kind].enter!.draw(0, ctx), 'rect').length
       expect(clip.duration).toBe(0.15)
       expect(noteTiming.exit.drop.duration).toBe(0.15)
       expect(root(clip.draw(0, ctx)).opacity).toBeCloseTo(1, 12)
@@ -598,7 +599,7 @@ describe('classic timing feedback', () => {
       const expectedFullScale = ctx.unit * 0.166
 
       for (const grade of TIMED_GRADES) {
-        const clip = compiled.click.feedback.timing[grade][timing]
+        const clip = compiled.click.feedback.timing[grade]![timing]!
 
         // At t = 0, scale is 0 so the word layer is gated off
         expect(leavesOf(clip.draw(0, ctx), 'poly')).toHaveLength(0)
@@ -640,8 +641,8 @@ describe('classic timing feedback', () => {
 
   it('renders distinct Roboto Early (fast) and Late (slow) shapes', () => {
     const ctx = createContext('click')
-    const fast = leavesOf(compiled.click.feedback.timing.great.fast.draw(0.12, ctx), 'poly')
-    const slow = leavesOf(compiled.click.feedback.timing.great.slow.draw(0.12, ctx), 'poly')
+    const fast = leavesOf(compiled.click.feedback.timing.great!.fast!.draw(0.12, ctx), 'poly')
+    const slow = leavesOf(compiled.click.feedback.timing.great!.slow!.draw(0.12, ctx), 'poly')
     expect(fast.length).toBeGreaterThan(20)
     expect(slow.length).toBeGreaterThan(20)
     expect(fast.map(g => g.points)).not.toEqual(slow.map(g => g.points))
@@ -651,13 +652,13 @@ describe('classic timing feedback', () => {
     for (const kind of NOTE_KINDS) {
       const ctx = createContext(kind)
       for (const grade of GRADES) {
-        const node = compiled[kind].feedback.judgement[grade].draw(0.15, ctx)
+        const node = compiled[kind].feedback.judgement[grade]!.draw(0.15, ctx)
         expect(leavesOf(node, 'poly'), `${kind}:feedback:judgement:${grade}`).toHaveLength(0)
       }
       for (const grade of TIMED_GRADES) {
         for (const timing of TIMINGS) {
-          const timingNode = compiled[kind].feedback.timing[grade][timing].draw(0.15, ctx)
-          const combinedNode = compiled[kind].feedback.combined[grade][timing].draw(0.15, ctx)
+          const timingNode = compiled[kind].feedback.timing[grade]![timing]!.draw(0.15, ctx)
+          const combinedNode = compiled[kind].feedback.combined[grade]![timing]!.draw(0.15, ctx)
           expect(combinedNode).toEqual(timingNode)
         }
       }
@@ -665,21 +666,21 @@ describe('classic timing feedback', () => {
     // Drag kinds (`EffectController.cs:252,293`) emit no Early/Late indicator.
     for (const dragKind of ['drag-head', 'drag-child', 'click-drag-child'] as const) {
       const ctx = createContext(dragKind)
-      expect(leavesOf(compiled[dragKind].feedback.timing.great.fast.draw(0.15, ctx), 'poly')).toHaveLength(0)
+      expect(leavesOf(compiled[dragKind].feedback.timing.great!.fast!.draw(0.15, ctx), 'poly')).toHaveLength(0)
     }
   })
 })
 
 describe('classic clear/miss single-ring FX and miss lifecycle', () => {
   it('draws ONLY a single translucent outer FlatFX ring (no inner fill disc) on all clears and misses', () => {
-    const clickStart = compiled.click.clear.perfect.draw(0, createContext('click'))
+    const clickStart = compiled.click.clear.perfect!.draw(0, createContext('click'))
     const clickStartCircles = leavesOf(clickStart, 'circle')
     expect(clickStartCircles).toHaveLength(1)
     expect(clickStartCircles[0]!.stroke).toBeDefined()
     expect(clickStartCircles[0]!.fill).toBeUndefined()
     expect(clickStartCircles[0]!.opacity).toBeCloseTo(0.55, 12)
 
-    const clickMid = compiled.click.clear.perfect.draw(0.1, createContext('click'))
+    const clickMid = compiled.click.clear.perfect!.draw(0.1, createContext('click'))
     const clickCircles = leavesOf(clickMid, 'circle')
     expect(clickCircles).toHaveLength(1)
     expect(clickCircles[0]!.stroke).toBeDefined()
@@ -687,14 +688,14 @@ describe('classic clear/miss single-ring FX and miss lifecycle', () => {
     expect(clickCircles[0]!.opacity!).toBeLessThan(0.55)
     expect(clickCircles[0]!.opacity!).toBeGreaterThan(0)
 
-    const flickClear = compiled.flick.clear.perfect.draw(0.1, createContext('flick'))
+    const flickClear = compiled.flick.clear.perfect!.draw(0.1, createContext('flick'))
     const flickPolys = leavesOf(flickClear, 'poly')
     expect(flickPolys).toHaveLength(1)
     expect(flickPolys[0]!.stroke).toBeDefined()
     expect(flickPolys[0]!.fill).toBeUndefined()
     expect(leavesOf(flickClear, 'circle')).toHaveLength(0)
 
-    const dragClear = compiled['drag-head'].clear.perfect.draw(0.1, createContext('drag-head'))
+    const dragClear = compiled['drag-head'].clear.perfect!.draw(0.1, createContext('drag-head'))
     expect(leavesOf(dragClear, 'circle')).toHaveLength(1)
     expect(leavesOf(dragClear, 'circle')[0]!.stroke).toBeDefined()
     expect(leavesOf(dragClear, 'circle')[0]!.fill).toBeUndefined()
@@ -708,7 +709,7 @@ describe('classic clear/miss single-ring FX and miss lifecycle', () => {
   it('keeps non-drop notes frozen on enter(1) through exit until miss fires', () => {
     for (const kind of ['click', 'hold', 'long-hold', 'drag-head', 'drag-child', 'flick', 'click-drag-head', 'click-drag-child'] as const) {
       const ctx = createContext(kind)
-      const enterEnd = compiled[kind].enter.draw(1, ctx)
+      const enterEnd = compiled[kind].enter!.draw(1, ctx)
       const exitMid = compiled[kind].exit!.draw(0.15, ctx)
       // exit holds the exact settled hit pose with no opacity fade
       expect(root(exitMid).opacity).toBeUndefined()

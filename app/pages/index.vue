@@ -18,7 +18,7 @@ const playerHighlights = [
 const creatorHighlights = [
   'Drop .cytoidskin, .zip, .json, or open a local folder with live auto-reload',
   'Scrub every clip, parametric hold body, chain link, and raw animation side-by-side vs Official Flat',
-  'Catch schema issues, missing slots, and Cytoid skin standard notices in Diagnostics',
+  'Catch schema issues, unbound slots, and Cytoid skin standard notices in Diagnostics',
 ]
 </script>
 

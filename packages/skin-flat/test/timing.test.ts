@@ -24,17 +24,17 @@ describe('timing label (FAST / SLOW)', () => {
   it('clips render mid-way and are gone at the end', () => {
     const ctx = createContext('click')
     for (const grade of TIMED_GRADES) {
-      for (const clip of Object.values(timingClips[grade])) {
-        expect(bounds(clip.draw(clip.duration * 0.5, ctx)), clip.id).not.toBeNull()
-        expect(bounds(clip.draw(clip.duration, ctx)), clip.id).toBeNull()
+      for (const clip of Object.values(timingClips[grade]!)) {
+        expect(bounds(clip!.draw(clip!.duration * 0.5, ctx)), clip!.id).not.toBeNull()
+        expect(bounds(clip!.draw(clip!.duration, ctx)), clip!.id).toBeNull()
       }
     }
   })
 
   it('fast and slow point opposite ways', () => {
     const ctx = createContext('click')
-    const f = toSVG(timingClips.great.fast.draw(0.3, ctx))
-    const s = toSVG(timingClips.great.slow.draw(0.3, ctx))
+    const f = toSVG(timingClips.great!.fast!.draw(0.3, ctx))
+    const s = toSVG(timingClips.great!.slow!.draw(0.3, ctx))
     expect(f).not.toBe(s)
   })
 
@@ -44,7 +44,7 @@ describe('timing label (FAST / SLOW)', () => {
     const ctx = createContext('click')
     for (const timing of ['fast', 'slow'] as const) {
       const svgs = TIMED_GRADES.map((grade) => {
-        const clip = timingClips[grade][timing]
+        const clip = timingClips[grade]![timing]!
         return toSVG(clip.draw(clip.duration * 0.5, ctx))
       })
       for (const svg of svgs) expect(svg, timing).toBe(svgs[0])

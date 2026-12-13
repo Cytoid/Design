@@ -61,9 +61,9 @@ export type ClearGrade = Exclude<Grade, 'miss'>
 export interface NoteDesign {
   kind: NoteKind
   /** approach animation, ends at hit time. x = normalised approach progress */
-  enter: Clip
+  enter?: Clip
   /** hit effects per grade (x = seconds after judgement) */
-  clear: Record<ClearGrade, Clip>
+  clear: Partial<Record<ClearGrade, Clip>>
   /**
    * Miss effect (x = seconds after the miss judgement). Absent on designs with
    * an `exit`: there the exit fade *is* the miss, the judgement only adds the
@@ -72,8 +72,8 @@ export interface NoteDesign {
   miss?: Clip
   /**
    * Triggered drag head while it slides along its chain (drag-head and
-   * click-drag-head only; x = seconds since the trigger). Absent on designs
-   * without a bound slot: the head then holds its enter pose at p = 1.
+   * click-drag-head only; x = seconds since the trigger). Renders transparent
+   * when unbound.
    */
   active?: Clip
   /**
@@ -102,21 +102,21 @@ export interface NoteDesign {
   /** hold-only layers, composed under → press → over → progress while holding */
   hold?: {
     /** head press-in when the hold starts */
-    press: Clip
+    press?: Clip
     /** looping layer drawn *under* the head (e.g. ripples) — sandwich the body */
     loopUnder?: Clip
     /** looping layer drawn *over* the head (e.g. socket ping, glyph) */
     loopOver?: Clip
     /** progress indicator, x = hold progress */
-    progress: Clip
+    progress?: Clip
   }
 }
 
 /** A compiled skin, suitable for renderers, players and baking. */
 export interface FeedbackSkin {
-  judgement: Record<Grade, Clip>
-  timing: Record<TimedGrade, Record<Timing, Clip>>
-  combined: Record<TimedGrade, Record<Timing, Clip>>
+  judgement: Partial<Record<Grade, Clip>>
+  timing: Partial<Record<TimedGrade, Partial<Record<Timing, Clip>>>>
+  combined: Partial<Record<TimedGrade, Partial<Record<Timing, Clip>>>>
 }
 export type FeedbackView = keyof FeedbackSkin
 export type NoteSkin = Record<NoteKind, NoteDesign>

@@ -15,6 +15,6 @@ export * from './tokens'
 const appearance = { ...bodies, ...render, createPalette, metrics: tokens }
 export const classic = appearance satisfies NoteAppearance
 
-export function loadSkin(json: unknown, fallback: NoteSkin = render.designs): NoteSkin {
-  return compileDocument(json, fallback)
+export function loadSkin(json: unknown): NoteSkin {
+  return compileDocument(json)
 }

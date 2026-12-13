@@ -102,5 +102,5 @@ export const TIMING_COLOR: Record<Timing, string> = {
 export const timingClips = designs.click.feedback.timing
 
 export function renderTiming(timing: Timing, grade: TimedGrade, t: number, ctx: DrawContext, skin: NoteSkin = designs): SceneNode {
-  return skin[ctx.kind].feedback.timing[grade][timing].draw(t, ctx)
+  return skin[ctx.kind].feedback.timing[grade]?.[timing]?.draw(t, ctx) ?? group([])
 }

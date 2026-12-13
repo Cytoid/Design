@@ -107,7 +107,7 @@ Normalized clips containing sequences include their zero-time pose when baked, s
 
 ### Hold bodies
 
-`hold:body` and `long-hold:body` are required parametric slots on their respective kinds. `compileSkin()` exposes each as `designs[kind].body.draw(options, context)`. Flat's `holdBody(options, context, skin?)` and `longHoldBody(options, context, skin?)` delegate to these slots; the player and native strip baker pass the selected skin through.
+`hold:body` and `long-hold:body` are parametric slots on their respective kinds. `compileSkin()` exposes each as `designs[kind].body.draw(options, context)` when bound (unbound slots render transparent). Flat's `holdBody(options, context, skin?)` and `longHoldBody(options, context, skin?)` delegate to these slots; the player and native strip baker pass the selected skin through.
 
 Body animations receive `appear`, `progress`, `elapsed`, `duration`, and `remaining`, plus `length` for Hold or `top` / `bottom` for Long Hold. Geometry is in context pixels, clocks in seconds, and progress values in 0..1. `bodyWidth` and `dashPeriod` come from the fixed engine dimensions. Long Hold also receives `collapse`, the fixed final 0.6-second window normalized to 0..1 (short holds use their full duration). Offline strips omit duration and sample collapse over progress 0.86..1 instead.
 
@@ -117,13 +117,13 @@ Dimensions, animation durations and palette design remain fixed contracts. Body 
 
 ### Chain links
 
-`drag-head:chainLink` and `click-drag-head:chainLink` are required loop slots on their respective kinds — the connection between a drag head and the next chain node. `compileSkin()` exposes one compiled template per kind as `designs[kind].chainLink.draw(options, context)`; the engine instantiates it per link. Flat's `chainLink(options, context, skin?)` delegates to these slots.
+`drag-head:chainLink` and `click-drag-head:chainLink` are loop slots on their respective kinds — the connection between a drag head and the next chain node. `compileSkin()` exposes one compiled template per kind as `designs[kind].chainLink.draw(options, context)` when bound (unbound slots render transparent); the engine instantiates it per link. Flat's `chainLink(options, context, skin?)` delegates to these slots.
 
 The template is authored along local +y from the source note (y 0) toward the next node, spanning the full `length` input — a periodic strip, not a fixed sprite: flat's is one dashed line (`dash` = half the period, 50 % duty, gap first at the source, matching Cytoid's 16 px tile verbatim). The only other input is `t`, seconds since the link started growing — the sustain clock for marching patterns (loop slot: the driver wraps around the contract period; `period: 0` freezes, which is what flat binds). Growth and retraction stay engine-private: the lead/trail window is fixed gameplay timing, the engine rotates the template onto the link and clips it to the window, so skins never see or implement it. Endpoint-to-endpoint phase anchoring, the destination cut and layer placement (under the notes, per-link) are likewise engine contracts. The native export tiles one flat-calibrated period (`metrics.stroke.dragLine`; the Cytoid pattern's period equals its width) — skins must stay periodic over it, and non-periodic endpoint ornaments are live-renderer-only, as with body end pieces.
 
 ### Active drag heads
 
-`drag-head:active` and `click-drag-head:active` are optional loop slots for a triggered head while it slides along its chain (x = seconds since the trigger). The shipped skin pins them to the enter animation's hit pose with `sample: { from: 1, to: 1 }` and `period: 0` — visually the previous behaviour, where the head held its enter pose at p = 1. Skins can animate the travelling head with any loop animation instead. Unbound designs fall back to the enter pose; click-drag heads in the native renderer keep their pinned-anchor lifecycle (the separate chain indicator owns the chain window).
+`drag-head:active` and `click-drag-head:active` are optional loop slots for a triggered head while it slides along its chain (x = seconds since the trigger). The shipped skin pins them to the enter animation's hit pose with `sample: { from: 1, to: 1 }` and `period: 0`. Skins can animate the travelling head with any loop animation instead. Unbound slots render transparent; click-drag heads in the native renderer keep their pinned-anchor lifecycle (the separate chain indicator owns the chain window).
 
 ### Judgement and FAST / SLOW feedback
 
@@ -135,7 +135,7 @@ Every note kind owns three feedback slot groups, named `<kind>:feedback:…`:
 
 Use lowercase grade and timing names in slot keys. Each binding references an ordinary layers or sequence animation; most kinds can point at the same animation, and the reference is simply repeated per kind. A skin may lay out feedback differently for any note kind — placement is authored around the note origin. Flat lifts drop judgements and a standalone FAST / SLOW just above the capsule's white core; in the combined layout the label stays below the capsule. `theme` resolves to the bound judgement grade palette, including in nested animations. Durations remain the fixed engine judgement durations.
 
-`compileSkin()` returns these clips on each note design as `skin[kind].feedback.judgement[grade]`, `skin[kind].feedback.timing[grade][timing]`, and `skin[kind].feedback.combined[grade][timing]`. `renderFeedback()` selects the variant by `ctx.kind` and picks exactly one mode from the judgement/timing toggles. Both disabled draws no feedback. PERFECT, MISS, or an absent timing state uses judgement-only when enabled. With a fallback skin, an incomplete `(kind, mode)` group inherits that group from the fallback.
+`compileSkin()` returns these clips on each note design as `skin[kind].feedback.judgement[grade]`, `skin[kind].feedback.timing[grade][timing]`, and `skin[kind].feedback.combined[grade][timing]` when bound. `renderFeedback()` selects the variant by `ctx.kind` and picks at most one mode from the judgement/timing toggles. Both disabled — or an unbound slot — draws no feedback. PERFECT, MISS, or an absent timing state uses judgement-only when enabled.
 
 Preview, player and baking use the selected skin's feedback clips. The native `cytoid-notes/frames@2` manifest stores the three groups per note kind under `feedback`, with authored placement preserved through each clip's pivot.
 
