@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as liquidDesigns, liquidSkin } from '@cytoid/skin-liquid'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'liquid',
+    name: 'Liquid',
+    tagline: 'Elastic bubbles and rippling water',
+    description: 'Curved highlights and a bright lower rim give each bubble volume. Notes stretch and settle as they approach, then break into a ring of droplets.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Water', 'Elastic'],
+    status: 'available',
+    builtin: {
+      document: liquidSkin,
+      compiled: liquidDesigns,
     },
   },
 ]
