@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as origamiDesigns, origamiSkin } from '@cytoid/skin-origami'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'origami',
+    name: 'Origami',
+    tagline: 'Folded paper and sharp creases',
+    description: 'Colored paper opens from a narrow fold. Pinwheels, pleated medallions and folded boats unfold into flying paper darts on a hit.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Paper', 'Origami'],
+    status: 'available',
+    builtin: {
+      document: origamiSkin,
+      compiled: origamiDesigns,
     },
   },
 ]
