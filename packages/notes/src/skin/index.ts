@@ -36,4 +36,5 @@ export function loadSkin(json: unknown, fallback?: NoteSkin): NoteSkin {
 }
 
 export type { FeedbackBinding, SlotContract } from './slots'
-export { validateSkin } from './validate'
+export { animationDrawDepths, validateSkin } from './validate'
+export type { ValidateSkinOptions } from './validate'

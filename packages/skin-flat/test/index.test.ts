@@ -221,11 +221,10 @@ describe('exit fade', () => {
     expect(exitAlpha(0.29)).toBe(0)
     expect(exitAlpha(0.3)).toBe(0)
   })
-  it('every note kind exits; drops ride their exit fade with no separate miss clip', () => {
+  it('every note kind exits and rides its exit fade on a miss — no separate miss clip', () => {
     for (const kind of NOTE_KINDS) {
       expect(designs[kind].exit != null, kind).toBe(true)
-      if (kind.startsWith('drop-'))
-        expect(designs[kind].miss, kind).toBeUndefined()
+      expect(designs[kind].miss, kind).toBeUndefined()
     }
   })
   it('hold head has no step, the body is gone in half the window, children fade linearly', async () => {
@@ -239,22 +238,26 @@ describe('exit fade', () => {
     expect(exitAlpha(0.15, e.holdBody)).toBe(0)
     expect(exitAlpha(0.075, e.dragChild)).toBeCloseTo(0.5)
   })
-  it('hold body alpha: fades on the exit, a late (early-release) miss draws no body', async () => {
+  it('hold body alpha: fades on the exit, gone once the miss has ridden it out', async () => {
     const { holdBodyAlpha } = await import('../src')
     expect(holdBodyAlpha('hold', { phase: 'holding', t: 0, progress: 0.5 })).toBe(1)
     expect(holdBodyAlpha('hold', { phase: 'exit', t: 0.075 })).toBeCloseTo(0.7)
     expect(holdBodyAlpha('hold', { phase: 'miss', t: 0, since: 0.1 })).toBeGreaterThan(0)
     expect(holdBodyAlpha('hold', { phase: 'miss', t: 0, since: 1 })).toBe(0)
   })
-  it('hold released early plays its own miss clip, a deadline miss rides the exit', () => {
-    const ctx = createContext('hold')
-    const early = renderNote('hold', { phase: 'miss', t: 0.1, since: 1.1 }, ctx, { judgement: false })
-    expect(toSVG(early)).toBe(toSVG(designs.hold.miss!.draw(0.1, ctx)))
-    const late = renderNote('hold', { phase: 'miss', t: 0, since: 0.2 }, ctx, { judgement: false })
-    expect(toSVG(late)).toBe(toSVG(designs.hold.exit!.draw(0.2, ctx)))
-    // judged exactly at the 0.3 s miss threshold: the exit has ended, nothing pops back
-    const deadline = renderNote('hold', { phase: 'miss', t: 0.05, since: 0.35 }, ctx, { judgement: false })
-    expect(bounds(deadline)).toBeNull()
+  it('a hold miss rides the exit fade, gone once past its duration', () => {
+    for (const kind of ['hold', 'long-hold'] as const) {
+      const ctx = createContext(kind)
+      const exit = designs[kind].exit!
+      expect(designs[kind].miss, kind).toBeUndefined()
+      // released early or judged at the deadline: the head is only ever drawn
+      // by the exit, so the miss rides it at `since` (Cytoid PR #110)
+      const miss = renderNote(kind, { phase: 'miss', t: 0, since: 0.2 }, ctx, { judgement: false })
+      expect(toSVG(miss), kind).toBe(toSVG(exit.draw(0.2, ctx)))
+      // past the window nothing pops back
+      const late = renderNote(kind, { phase: 'miss', t: 0.05, since: exit.duration + 0.05 }, ctx, { judgement: false })
+      expect(bounds(late), kind).toBeNull()
+    }
   })
   it('taps: a miss keeps riding the exit fade', () => {
     for (const kind of ['click', 'flick', 'drag-head', 'click-drag-head'] as const) {

@@ -1,12 +1,11 @@
 import type { NoteKind } from '../tokens'
-import type { Frame, Layer, Skin } from './schema'
+import type { Frame, Input, Layer, Skin } from './schema'
 import { NOTE_KINDS } from '../tokens'
 import { skinSchema } from './schema'
 import { feedbackBindings, slotRegistry } from './slots'
-import { validateSkin } from './validate'
+import { animationDrawDepths, MAX_DRAW_DEPTH, validateSkin } from './validate'
 
-/** Maximum nested group depth supported by the Cytoid skin standard (40 stack levels minus 3 engine wrapper levels). */
-export const MAX_DRAW_DEPTH = 37
+export { MAX_DRAW_DEPTH } from './validate'
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info'
 
@@ -124,15 +123,79 @@ function isFxSlot(path: string): boolean {
   return path.startsWith('clear:') || path === 'miss' || path.startsWith('feedback:')
 }
 
-function analyzeFrame(frame: Frame): Omit<AnimationAnalysis, 'usesSequence'> {
+/** Slots backed by a dedicated additive mesh in PR #110 (`FlatClearFx` + `FlatHoldNoteRenderer`). */
+function supportsAdditiveSink(path: string): boolean {
+  return isFxSlot(path) || path === 'press' || path === 'loopUnder'
+}
+
+/** Slots registered in the schema v2 contract but skipped / never queried by PR #110 renderers. */
+function unrenderedSlotReason(kind: NoteKind, path: string): string | null {
+  if ((kind === 'hold' || kind === 'long-hold') && path === 'loopOver')
+    return `${kind}:loopOver is skipped by the Cytoid PR #110 runtime (no equivalent sink; loopUnder + press draw on the head mesh and progress draws below heads).`
+  if (kind === 'click-drag-head' && path === 'active')
+    return 'click-drag-head:active is never rendered by the Cytoid PR #110 runtime (only drag-head:active is drawn; click-drag chains use the engine-drawn FlatDragIndicator).'
+  return null
+}
+
+function collectAnimationInputs(skin: Skin): Map<string, Set<Input>> {
+  const result = new Map<string, Set<Input>>()
+  const active = new Set<string>()
+  const inspectInputs = (value: unknown, out: Set<Input>): void => {
+    if (!value || typeof value !== 'object')
+      return
+    for (const [key, val] of Object.entries(value)) {
+      if (key === 'input' && typeof val === 'string')
+        out.add(val as Input)
+      else
+        inspectInputs(val, out)
+    }
+  }
+  const visit = (id: string): Set<Input> => {
+    const cached = result.get(id)
+    if (cached)
+      return cached
+    if (active.has(id))
+      return new Set()
+    const anim = skin.animations[id]
+    if (!anim)
+      return new Set()
+    active.add(id)
+    const out = new Set<Input>()
+    inspectInputs(anim.tracks, out)
+    inspectInputs(anim.properties, out)
+    const visitLayer = (layer: Layer): void => {
+      inspectInputs(layer.properties, out)
+      inspectInputs(layer.when, out)
+      if ('animation' in layer.source) {
+        inspectInputs(layer.source.sample, out)
+        for (const inp of visit(layer.source.animation))
+          out.add(inp)
+      }
+      for (const child of layer.layers ?? [])
+        visitLayer(child)
+      if (layer.otherwise)
+        visitLayer(layer.otherwise)
+    }
+    if (anim.type === 'layers') {
+      for (const layer of anim.layers)
+        visitLayer(layer)
+    }
+    active.delete(id)
+    result.set(id, out)
+    return out
+  }
+  for (const id of Object.keys(skin.animations))
+    visit(id)
+  return result
+}
+
+function analyzeFrame(frame: Frame): Omit<AnimationAnalysis, 'usesSequence' | 'drawDepth'> {
   let usesImages = frame.type === 'image'
   let usesCurvedDash = (frame.type === 'arc' || frame.type === 'poly') && !!(frame.dash && frame.dash.length > 0)
   let usesRingDash = false
   let usesIsolate = frame.type === 'group' && !!frame.isolate
   let usesAddBlend = frame.blend === 'add'
-  let drawDepth = frame.type === 'group' ? 1 : 0
   if (frame.type === 'group' && frame.children) {
-    let maxChildDepth = 0
     for (const child of frame.children) {
       const sub = analyzeFrame(child)
       usesImages ||= sub.usesImages
@@ -140,14 +203,12 @@ function analyzeFrame(frame: Frame): Omit<AnimationAnalysis, 'usesSequence'> {
       usesRingDash ||= sub.usesRingDash
       usesIsolate ||= sub.usesIsolate
       usesAddBlend ||= sub.usesAddBlend
-      maxChildDepth = Math.max(maxChildDepth, sub.drawDepth)
     }
-    drawDepth += maxChildDepth
   }
-  return { usesImages, usesCurvedDash, usesRingDash, usesIsolate, usesAddBlend, drawDepth }
+  return { usesImages, usesCurvedDash, usesRingDash, usesIsolate, usesAddBlend }
 }
 
-function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
+function analyzeAnimations(skin: Skin, drawDepths: Map<string, number>): Map<string, AnimationAnalysis> {
   const cache = new Map<string, AnimationAnalysis>()
   const active = new Set<string>()
 
@@ -185,7 +246,6 @@ function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
     let usesRingDash = false
     let usesIsolate = !!anim.isolate
     let usesAddBlend = false
-    let maxChildDepth = 0
 
     if (anim.type === 'sequence') {
       for (const frameId of anim.frames) {
@@ -198,14 +258,12 @@ function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
         usesRingDash ||= info.usesRingDash
         usesIsolate ||= info.usesIsolate
         usesAddBlend ||= info.usesAddBlend
-        maxChildDepth = Math.max(maxChildDepth, info.drawDepth)
       }
     }
     else {
-      const visitLayer = (layer: Layer): number => {
+      const visitLayer = (layer: Layer): void => {
         if (layer.blend === 'add')
           usesAddBlend = true
-        let depth = layer.blend ? 1 : 0
         if ('frame' in layer.source) {
           const frame = skin.frames[layer.source.frame]
           if (frame) {
@@ -219,13 +277,8 @@ function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
               usesCurvedDash = true
             if (frame.type === 'ring' && layer.properties?.dash?.length)
               usesRingDash = true
-            const wrapperExtra = frame.type !== 'group' && layer.properties?.transform ? 1 : 0
-            let nested = info.drawDepth + wrapperExtra
-            if (layer.layers) {
-              for (const child of layer.layers)
-                nested = Math.max(nested, info.drawDepth + visitLayer(child))
-            }
-            depth += nested
+            for (const child of layer.layers ?? [])
+              visitLayer(child)
           }
         }
         else {
@@ -236,17 +289,14 @@ function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
           usesRingDash ||= sub.usesRingDash
           usesIsolate ||= sub.usesIsolate
           usesAddBlend ||= sub.usesAddBlend
-          const wrapperExtra = (layer.properties?.opacity !== undefined || layer.properties?.transform) ? 1 : 0
           if (layer.properties?.opacity !== undefined)
             usesIsolate = true
-          depth += wrapperExtra + sub.drawDepth
         }
         if (layer.otherwise)
-          depth = Math.max(depth, visitLayer(layer.otherwise))
-        return depth
+          visitLayer(layer.otherwise)
       }
       for (const layer of anim.layers)
-        maxChildDepth = Math.max(maxChildDepth, visitLayer(layer))
+        visitLayer(layer)
     }
 
     active.delete(id)
@@ -257,7 +307,7 @@ function analyzeAnimations(skin: Skin): Map<string, AnimationAnalysis> {
       usesRingDash,
       usesIsolate,
       usesAddBlend,
-      drawDepth: 1 + maxChildDepth,
+      drawDepth: drawDepths.get(id) ?? 0,
     }
     cache.set(id, result)
     return result
@@ -323,8 +373,9 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
   }
 
   const skin = parsed.data
+  let animationInputs: Map<string, Set<Input>>
   try {
-    validateSkin(skin)
+    animationInputs = validateSkin(skin, { checkDrawDepth: false })
   }
   catch (err) {
     errors.push({
@@ -332,6 +383,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
       severity: 'error',
       message: err instanceof Error ? err.message : String(err),
     })
+    animationInputs = collectAnimationInputs(skin)
   }
 
   // Validate loop-only period constraints across all bound slots.
@@ -349,7 +401,8 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
     }
   }
 
-  const analyses = analyzeAnimations(skin)
+  const drawDepths = animationDrawDepths(skin)
+  const analyses = analyzeAnimations(skin, drawDepths)
   const imagePaths = collectImagePaths(skin)
   const slots: SlotCoverageEntry[] = []
 
@@ -431,6 +484,28 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
       })
 
       if (binding && info) {
+        const unrendered = unrenderedSlotReason(kind, path)
+        if (unrendered) {
+          warnings.push({
+            code: 'unrendered-slot',
+            severity: 'warning',
+            slot: slotName,
+            animation: binding.animation,
+            message: unrendered,
+          })
+        }
+        if (kind === 'hold' && path === 'body') {
+          const used = animationInputs.get(binding.animation)
+          if (used?.has('duration') || used?.has('remaining')) {
+            warnings.push({
+              code: 'hold-body-duration',
+              severity: 'warning',
+              slot: slotName,
+              animation: binding.animation,
+              message: `${slotName}: the Cytoid PR #110 runtime passes HoldDuration = null for hold:body (duration and remaining resolve to 0 in-game; only long-hold:body receives HoldDuration).`,
+            })
+          }
+        }
         if (info.usesCurvedDash) {
           warnings.push({
             code: 'curved-dash',
@@ -459,12 +534,12 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
           })
         }
         if (drawDepth > MAX_DRAW_DEPTH) {
-          warnings.push({
+          errors.push({
             code: 'draw-depth',
-            severity: 'warning',
+            severity: 'error',
             slot: slotName,
             animation: binding.animation,
-            message: `${slotName}: nested group depth (${drawDepth}) exceeds the Cytoid skin standard limit (${MAX_DRAW_DEPTH}).`,
+            message: `${slotName}: nested group depth (${drawDepth}) exceeds the Cytoid PR #110 painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
           })
         }
         if (info.usesIsolate && !warnedIsolate) {
@@ -477,27 +552,69 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
             message: 'isolate groups are approximated by opacity folding in the Cytoid skin standard; offscreen compositing is not enabled on device.',
           })
         }
-        if (info.usesAddBlend && !warnedAdd) {
-          warnedAdd = true
-          warnings.push({
-            code: 'blend-add',
-            severity: 'info',
-            slot: slotName,
-            animation: binding.animation,
-            message: 'blend: "add" layers route to a separate additive mesh in the Cytoid skin standard; layer interleaving with normal layers is not preserved.',
-          })
+        if (info.usesAddBlend) {
+          if (!supportsAdditiveSink(path)) {
+            warnings.push({
+              code: 'blend-add-degraded',
+              severity: 'warning',
+              slot: slotName,
+              animation: binding.animation,
+              message: `${slotName}: blend: "add" has no additive sink on this slot in the Cytoid PR #110 runtime and degrades to normal blending in-game.`,
+            })
+          }
+          else if (!warnedAdd) {
+            warnedAdd = true
+            warnings.push({
+              code: 'blend-add',
+              severity: 'info',
+              slot: slotName,
+              animation: binding.animation,
+              message: 'blend: "add" layers route to a separate additive mesh in the Cytoid skin standard; layer interleaving with normal layers is not preserved.',
+            })
+          }
         }
       }
     }
 
-    // Drop miss deprecation note (standard drop exit ride)
-    if ((kind === 'drop-click' || kind === 'drop-drag') && Object.hasOwn(skin.slots, `${kind}:miss`) && !Object.hasOwn(skin.slots, `${kind}:exit`)) {
-      warnings.push({
-        code: 'drop-exit-contract',
-        severity: 'warning',
-        slot: `${kind}:miss`,
-        message: `${kind}: the Cytoid skin standard replaces drop miss clips with ${kind}:exit (0.15s fade while riding past the scanline).`,
-      })
+    // Complete kinds without optional exit / hold-holding slots render nothing in PR #110 (no fallback to enter(1)).
+    if (!kindInherited) {
+      if (!Object.hasOwn(skin.slots, `${kind}:exit`)) {
+        warnings.push({
+          code: 'unbound-exit',
+          severity: 'warning',
+          slot: `${kind}:exit`,
+          message: `${kind}: no ${kind}:exit slot is bound; the Cytoid PR #110 runtime has no fallback to enter(1) and renders nothing once the note passes the hit time.`,
+        })
+      }
+      if ((kind === 'hold' || kind === 'long-hold') && !Object.hasOwn(skin.slots, `${kind}:press`) && !Object.hasOwn(skin.slots, `${kind}:progress`)) {
+        warnings.push({
+          code: 'unbound-hold-layers',
+          severity: 'warning',
+          slot: `${kind}:press`,
+          message: `${kind}: ${kind}:press and ${kind}:progress are unbound on a complete hold kind; the Cytoid PR #110 runtime has no fallback and draws neither the head nor the progress ring while holding.`,
+        })
+      }
+    }
+
+    // Drop miss deprecation & Classic-only miss notice
+    if (Object.hasOwn(skin.slots, `${kind}:miss`)) {
+      if ((kind === 'drop-click' || kind === 'drop-drag') && !Object.hasOwn(skin.slots, `${kind}:exit`)) {
+        warnings.push({
+          code: 'drop-exit-contract',
+          severity: 'warning',
+          slot: `${kind}:miss`,
+          message: `${kind}: the Cytoid skin standard replaces drop miss clips with ${kind}:exit (0.15s fade while riding past the scanline).`,
+        })
+      }
+      else {
+        warnings.push({
+          code: 'miss-classic-only',
+          severity: 'info',
+          slot: `${kind}:miss`,
+          animation: skin.slots[`${kind}:miss`]!.animation,
+          message: `${kind}:miss is retained for Classic skins; the Cytoid PR #110 Flat runtime owns miss visuals via ${kind}:exit + ${kind}:feedback:judgement:miss and does not play ${kind}:miss.`,
+        })
+      }
     }
 
     // Feedback slots per (kind, view)
@@ -572,12 +689,12 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
             })
           }
           if (drawDepth > MAX_DRAW_DEPTH) {
-            warnings.push({
+            errors.push({
               code: 'draw-depth',
-              severity: 'warning',
+              severity: 'error',
               slot: fb.name,
               animation: binding.animation,
-              message: `${fb.name}: nested group depth (${drawDepth}) exceeds the Cytoid skin standard limit (${MAX_DRAW_DEPTH}).`,
+              message: `${fb.name}: nested group depth (${drawDepth}) exceeds the Cytoid PR #110 painter limit (${MAX_DRAW_DEPTH}) and is rejected at compile time.`,
             })
           }
           if (info.usesIsolate && !warnedIsolate) {
@@ -605,7 +722,7 @@ export function diagnoseSkin(json: unknown, options: { fallback?: boolean } = {}
     }
   }
 
-  if (skin.meta?.palette) {
+  if (skin.meta && typeof skin.meta.palette === 'object' && skin.meta.palette !== null) {
     warnings.push({
       code: 'meta-palette-info',
       severity: 'info',

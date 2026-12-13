@@ -96,8 +96,8 @@ const INPUT_ROWS: InputRow[] = [
   { name: 'appear', where: 'body', meaning: '0..1 fade-in following the head entrance' },
   { name: 'progress', where: 'body', meaning: 'hold progress 0..1' },
   { name: 'elapsed', where: 'body / chain link', meaning: 'seconds since the hit (body) or since the link started growing (chain)' },
-  { name: 'remaining', where: 'body', meaning: 'seconds left in the hold' },
-  { name: 'duration', where: 'body', meaning: 'total hold duration in seconds (0 for offline strips)' },
+  { name: 'remaining', where: 'body', meaning: 'seconds left in the hold (0 in hold:body, which receives no HoldDuration)' },
+  { name: 'duration', where: 'body', meaning: 'total hold duration in seconds (0 in hold:body and on offline strips)' },
   { name: 'bodyWidth', where: 'body', meaning: 'unit × 0.284 — the fixed engine body width' },
   { name: 'dashPeriod', where: 'body', meaning: 'fixed dash period in px' },
   { name: 'collapse', where: 'body (long hold)', meaning: 'final 0.6 s window normalised to 0..1 (progress 0.86..1 offline)' },
@@ -114,14 +114,14 @@ const SLOT_ROWS: SlotRow[] = [
   { slot: 'clear:great', kinds: 'all', mode: 'once', clock: `${t.clear.great} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:good', kinds: 'all', mode: 'once', clock: `${t.clear.good} s`, notes: 'hit effect, grade palette' },
   { slot: 'clear:bad', kinds: 'all', mode: 'once', clock: `${t.clear.bad} s`, notes: 'hit effect, grade palette' },
-  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'miss text window; drops fade through `exit` instead' },
+  { slot: 'miss', kinds: 'all', mode: 'once', clock: `${t.clear.miss} s`, notes: 'retained for Classic skins; the PR #110 Flat runtime draws miss visuals through exit + feedback:judgement:miss and never plays this clip' },
   { slot: 'exit', kinds: 'all', mode: 'once', clock: `tap ${t.exit.tap.duration} s · hold head ${t.exit.holdHead.duration} s · drag child ${t.exit.dragChild.duration} s · drop ${t.exit.drop.duration} s`, notes: 'unjudged note past the scanline; drops ride past the line by up to `exit.drop.travel` before the fade ends' },
-  { slot: 'body', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'parametric body; long hold spans top..bottom' },
-  { slot: 'press', kinds: 'hold, long-hold', mode: 'once', clock: `${t.holdPress} s`, notes: 'press-in when the hold starts' },
-  { slot: 'loopUnder', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'under the head while holding' },
-  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'over the head while holding' },
-  { slot: 'progress', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'progress indicator' },
-  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; unbound = enter pose at p = 1' },
+  { slot: 'body', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'parametric body; long hold spans top..bottom; hold:body gets no HoldDuration, so duration and remaining read 0' },
+  { slot: 'press', kinds: 'hold, long-hold', mode: 'once', clock: `${t.holdPress} s`, notes: 'press-in when the hold starts, drawn on the head mesh' },
+  { slot: 'loopUnder', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'under the head while holding, on the head mesh' },
+  { slot: 'loopOver', kinds: 'hold, long-hold', mode: 'loop', clock: `${t.holdLoop} s`, notes: 'skipped by the PR #110 runtime — there is no sink for it' },
+  { slot: 'progress', kinds: 'hold, long-hold', mode: 'progress', clock: 'hold progress', notes: 'progress indicator, drawn below the head' },
+  { slot: 'active', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.activeLoop} s`, notes: 'triggered head sliding along its chain; PR #110 draws drag-head:active only (unbound falls back to enter at p = 1) — click-drag chains use the engine-drawn drag indicator' },
   { slot: 'chainLink', kinds: 'drag-head, click-drag-head', mode: 'loop', clock: `${t.chainLinkLoop} s`, notes: 'periodic template from the source note toward the next node, spanning `length`' },
   { slot: 'feedback:judgement:<grade>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'PERFECT / GREAT / GOOD / BAD / MISS text decoration, 5 slots per kind' },
   { slot: 'feedback:timing:<grade>:<timing>', kinds: 'all', mode: 'once', clock: 'the grade\'s clear duration', notes: 'FAST / SLOW only, GREAT / GOOD / BAD × fast / slow — 6 slots per kind' },
@@ -345,7 +345,9 @@ const FILES = [
               </p>
               <code class="text-default">author</code>, <code class="text-default">version</code>,
               <code class="text-default">description</code>, <code class="text-default">license</code>, <code class="text-default">tags</code>,
-              <code class="text-default">palette</code>, <code class="text-default">grades</code> and any custom key. Only a preview hint.
+              <code class="text-default">palette</code>, <code class="text-default">grades</code> and any custom key — an opaque JSON object with
+              no schema inside it. The Lab reads what it recognises and seeds previews from
+              <code class="text-default">palette</code> / <code class="text-default">grades</code>; nothing in there changes how the skin is drawn.
             </div>
           </div>
         </section>
@@ -594,8 +596,20 @@ const FILES = [
             <code class="text-default">drop-click:exit</code> and <code class="text-default">drop-drag:exit</code> define the standard drop exit
             contract: a {{ t.exit.drop.duration }} s linear fade (drop 1 → 0, power 1) that starts at the chart hit time while the note
             keeps riding past the scanline by up to <code class="text-default">{{ t.exit.drop.travel }}</code> of the board — the fade
-            <em>is</em> the miss, so a <code class="text-default">&lt;kind&gt;:miss</code> clip on a drop kind is reported as a deprecation
-            warning. A fast approach compresses the exit clock so the ride and the fade finish together.
+            <em>is</em> the miss, so a <code class="text-default">&lt;kind&gt;:miss</code> clip on a drop kind that has no
+            <code class="text-default">&lt;kind&gt;:exit</code> is reported as <code class="text-default">drop-exit-contract</code>. A fast approach
+            compresses the exit clock so the ride and the fade finish together.
+          </p>
+          <p class="mt-3 max-w-3xl text-xs text-muted leading-relaxed">
+            On every other kind <code class="text-default">&lt;kind&gt;:miss</code> is Classic-only: the PR #110 Flat runtime draws misses
+            through <code class="text-default">&lt;kind&gt;:exit</code> plus
+            <code class="text-default">&lt;kind&gt;:feedback:judgement:miss</code>, and never plays
+            <code class="text-default">&lt;kind&gt;:miss</code> (<code class="text-default">miss-classic-only</code>). A complete kind should
+            therefore bind <code class="text-default">&lt;kind&gt;:exit</code>: there is no runtime fallback to
+            <code class="text-default">enter(1)</code>, so the note simply disappears once it passes the scanline
+            (<code class="text-default">unbound-exit</code>). The same applies to a hold kind that binds neither
+            <code class="text-default">press</code> nor <code class="text-default">progress</code> — neither the head nor the progress ring
+            is drawn (<code class="text-default">unbound-hold-layers</code>).
           </p>
         </section>
 
@@ -619,14 +633,34 @@ const FILES = [
                 dropped in-game, so the ring paints as a continuous band (<code class="text-default">ring-dash</code>).
               </li>
               <li>
-                <b class="text-default">Images paint on clear / feedback FX slots only.</b> Image frames are supported on FX surfaces;
+                <b class="text-default">Images paint on clear / miss / feedback FX slots only.</b> Image frames are supported on FX surfaces;
                 an image frame bound to an enter, exit, body or chain slot renders nothing on device while the Web Lab still shows it
                 (<code class="text-default">image-non-fx</code>).
               </li>
               <li>
-                <b class="text-default">Maximum draw depth is {{ MAX_DRAW_DEPTH }}.</b> The standard caps nesting at 40 levels with 3 levels
-                reserved for engine wrappers; deeper group / animation nesting is rejected in-game
-                (<code class="text-default">draw-depth</code>).
+                <b class="text-default">Three slot paths are never drawn.</b> <code class="text-default">hold:loopOver</code> and
+                <code class="text-default">long-hold:loopOver</code> have no sink in PR #110: <code class="text-default">loopUnder</code> and
+                <code class="text-default">press</code> compose on the head mesh and <code class="text-default">progress</code> draws below the
+                heads (<code class="text-default">unrendered-slot</code>). <code class="text-default">click-drag-head:active</code> is never
+                queried either — only <code class="text-default">drag-head:active</code> is drawn, and click-drag chains use the engine-drawn
+                drag indicator (<code class="text-default">unrendered-slot</code>).
+              </li>
+              <li>
+                <b class="text-default">Hold layers paint in a fixed order.</b> The hold line (<code class="text-default">body</code>) comes
+                first, the <code class="text-default">progress</code> ring below the heads, then <code class="text-default">loopUnder</code> and
+                <code class="text-default">press</code> on the head mesh. A slot cannot reorder itself.
+              </li>
+              <li>
+                <b class="text-default"><code>hold:body</code> gets no hold duration.</b> PR #110 passes
+                <code class="text-default">HoldDuration = null</code> for the short hold body, so <code class="text-default">duration</code> and
+                <code class="text-default">remaining</code> resolve to 0 there; only <code class="text-default">long-hold:body</code> receives
+                the real duration (<code class="text-default">hold-body-duration</code>).
+              </li>
+              <li>
+                <b class="text-default">Maximum draw depth is {{ MAX_DRAW_DEPTH }}.</b> That is 40 painter stack levels minus 3 reserved
+                for engine wrappers. Exceeding it is a compile-time <b class="text-default">error</b>, not a warning,
+                in PR #110: <code class="text-default">validateSkin</code> and <code class="text-default">diagnoseSkin</code> reject the slot and
+                the skin does not load (<code class="text-default">draw-depth</code>).
               </li>
               <li>
                 <b class="text-default">Isolate is approximated.</b> <code class="text-default">isolate</code> groups are folded into plain
@@ -634,14 +668,23 @@ const FILES = [
                 (<code class="text-default">isolate-approx</code>).
               </li>
               <li>
-                <b class="text-default"><code>blend: "add"</code> is a separate mesh.</b> Additive layers are batched into their own mesh,
-                so the original interleaving with normal layers is not preserved in-game
-                (<code class="text-default">blend-add</code>).
+                <b class="text-default"><code>blend: "add"</code> needs an additive sink.</b> Additive layers on
+                <code class="text-default">clear:*</code>, <code class="text-default">miss</code>, <code class="text-default">feedback:*</code>
+                and the hold <code class="text-default">press</code> / <code class="text-default">loopUnder</code> slots are batched into
+                their own mesh, so their interleaving with normal layers is not preserved
+                (<code class="text-default">blend-add</code>). On <code class="text-default">enter</code>,
+                <code class="text-default">exit</code>, <code class="text-default">active</code>, <code class="text-default">body</code>,
+                <code class="text-default">progress</code> and <code class="text-default">chainLink</code> there is no additive mesh and the
+                layers degrade to normal blending (<code class="text-default">blend-add-degraded</code>).
               </li>
               <li>
-                <b class="text-default"><code>meta.palette</code> is preview-only.</b> The game colours notes from the player / chart config;
+                <b class="text-default"><code>meta</code> is an opaque JSON object.</b> The standard enforces no schema inside it, so a
+                document may carry any fields there. The Lab reads <code class="text-default">author</code>,
+                <code class="text-default">version</code>, <code class="text-default">description</code> and
+                <code class="text-default">tags</code> when they have the expected types and ignores the rest;
                 <code class="text-default">meta.palette</code> and <code class="text-default">meta.grades</code> only seed previews and the
-                Lab's “Apply skin's meta.palette” action.
+                Lab's “Apply skin's meta.palette” action — the game colours notes from the player / chart config
+                (<code class="text-default">meta-palette-info</code>).
               </li>
             </ul>
             <p class="mt-3.5 text-[11px] text-dimmed leading-relaxed">

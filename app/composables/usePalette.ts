@@ -73,20 +73,34 @@ export function decodePaletteQuery(encoded: string): PaletteOptions | null {
   }
 }
 
+/** `meta` is an opaque JSON object in the schema, so every nested value is narrowed before use. */
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
 export function paletteOptionsFromSkinMeta(meta?: SkinMeta | null): PaletteOptions | null {
-  const mp = meta?.palette
-  const rawGrades = { ...(meta?.grades ?? {}), ...(mp?.grade ?? {}) }
+  const mp = record(meta?.palette)
+  const metaGrades = record(meta?.grades)
+  const mpGrades = record(mp?.grade)
+  const rawGrades: Record<string, unknown> = { ...metaGrades, ...mpGrades }
   if (!mp && Object.keys(rawGrades).length === 0)
     return null
   const out: PaletteOptions = {}
-  if (mp?.ring && hex.test(mp.ring))
+  if (typeof mp?.ring === 'string' && hex.test(mp.ring))
     out.ring = mp.ring
-  if (mp?.hue) {
+  const hue = record(mp?.hue)
+  if (hue) {
     const families: NonNullable<PaletteOptions['families']> = {}
     for (const family of FAMILIES) {
-      const pair = mp.hue[family]
-      if (pair && typeof pair.up === 'number' && typeof pair.down === 'number')
-        families[family] = { up: pair.up, down: pair.down }
+      const pair = record(hue[family])
+      const up = finiteNumber(pair?.up)
+      const down = finiteNumber(pair?.down)
+      if (up !== null && down !== null)
+        families[family] = { up, down }
     }
     if (Object.keys(families).length > 0)
       out.families = families

@@ -75,6 +75,22 @@ function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
 }
 
+/** `meta` is an opaque JSON object (PR #110 `SkinJson.cs`), so every read is narrowed by hand. */
+function metaRecord(meta: unknown): Record<string, unknown> | undefined {
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta as Record<string, unknown> : undefined
+}
+
+function metaString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+function metaTags(value: unknown): string[] | undefined {
+  if (!Array.isArray(value))
+    return undefined
+  const tags = value.filter((tag): tag is string => typeof tag === 'string').map(tag => tag.trim()).filter(Boolean)
+  return tags.length > 0 ? tags : undefined
+}
+
 function findSkinJsonPath(paths: string[]): string | null {
   const clean = paths
     .map(normalizePath)
@@ -271,6 +287,7 @@ async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
   const id = doc?.id ?? (typeof rawObj?.id === 'string' ? rawObj.id : params.fallbackName.replace(/\.[^.]+$/, ''))
   const name = doc?.name ?? (typeof rawObj?.name === 'string' ? rawObj.name : params.fallbackName)
   const key = params.key ?? (params.source === 'official' ? `official:${id}` : `custom:${id}:${Date.now().toString(36)}`)
+  const meta = metaRecord(doc?.meta)
 
   return {
     key,
@@ -278,10 +295,10 @@ async function buildSkinEntry(params: BuildEntryParams): Promise<SkinEntry> {
     name,
     source: params.source,
     originLabel: params.originLabel,
-    description: doc?.meta?.description,
-    author: doc?.meta?.author,
-    version: doc?.meta?.version,
-    tags: doc?.meta?.tags,
+    description: metaString(meta?.description),
+    author: metaString(meta?.author),
+    version: metaString(meta?.version),
+    tags: metaTags(meta?.tags),
     rawJson: params.rawJson,
     document: doc,
     loaded,

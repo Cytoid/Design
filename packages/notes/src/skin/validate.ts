@@ -18,6 +18,8 @@ const FLICK = new Set(['flickW', 'rv', 'flickInner', 'coreMax', 'frameOuter', 'n
 const BODY = new Set(['appear', 'progress', 'elapsed', 'remaining', 'duration', 'bodyWidth', 'dashPeriod'])
 const CHAIN = new Set(['length', 'elapsed'])
 const MAX_NODES = 20_000
+/** Maximum nested group depth supported by the Cytoid skin standard (40 painter stack levels minus 3 engine wrapper levels). */
+export const MAX_DRAW_DEPTH = 37
 
 function inspect(value: unknown, fn: (key: string, val: unknown) => void): void {
   if (!value || typeof value !== 'object')
@@ -60,8 +62,93 @@ function frameCost(frame: Frame): number {
   return 1
 }
 
+function frameDrawDepth(frame: Frame): number {
+  if (frame.type !== 'group')
+    return 0
+  let deepest = 0
+  for (const child of frame.children ?? [])
+    deepest = Math.max(deepest, frameDrawDepth(child))
+  return 1 + deepest
+}
+
+/**
+ * Compute per-animation maximum draw-time group stack depth using the exact
+ * Cytoid PR #110 painter accounting (`SkinValidator.cs:527-569`):
+ * - 1 for the animation root group;
+ * - +1 per layer with `blend: "add"`;
+ * - for a frame source: +1 if a non-group frame carries `properties.transform`,
+ *   then `frameDrawDepth(frame)`, with child `layer.layers` nested at `inner + 1`;
+ * - for an animation reference: +1 if `properties.opacity` or `properties.transform`
+ *   is set, plus the referenced animation's depth;
+ * - `otherwise` draws in the layer's place without the outer blend group.
+ */
+export function animationDrawDepths(skin: Skin): Map<string, number> {
+  const depths = new Map<string, number>()
+  const active = new Set<string>()
+
+  function layerDepth(layer: Layer, at: number): number {
+    let deepest = at
+    let inner = at + (layer.blend === 'add' ? 1 : 0)
+    if ('frame' in layer.source) {
+      const frame = skin.frames[layer.source.frame]
+      if (frame) {
+        if (frame.type !== 'group' && layer.properties?.transform !== undefined)
+          inner++
+        deepest = Math.max(deepest, inner + frameDrawDepth(frame))
+        for (const child of layer.layers ?? [])
+          deepest = Math.max(deepest, layerDepth(child, inner + 1))
+      }
+    }
+    else {
+      if (layer.properties?.opacity !== undefined || layer.properties?.transform !== undefined)
+        inner++
+      deepest = Math.max(deepest, inner + visit(layer.source.animation))
+    }
+    if (layer.otherwise)
+      deepest = Math.max(deepest, layerDepth(layer.otherwise, at))
+    return deepest
+  }
+
+  function visit(id: string): number {
+    const cached = depths.get(id)
+    if (cached !== undefined)
+      return cached
+    if (active.has(id))
+      return 0
+    const animation = skin.animations[id]
+    if (!animation)
+      return 0
+    active.add(id)
+    let deepest = 0
+    if (animation.type === 'layers') {
+      for (const layer of animation.layers)
+        deepest = Math.max(deepest, layerDepth(layer, 0))
+    }
+    else {
+      for (const name of animation.frames) {
+        const frame = skin.frames[name]
+        if (frame)
+          deepest = Math.max(deepest, frameDrawDepth(frame))
+      }
+    }
+    active.delete(id)
+    const result = 1 + deepest
+    depths.set(id, result)
+    return result
+  }
+
+  for (const id of Object.keys(skin.animations))
+    visit(id)
+  return depths
+}
+
+export interface ValidateSkinOptions {
+  /** Enforce the Cytoid painter draw-depth ceiling (`MAX_DRAW_DEPTH`). Default true. */
+  checkDrawDepth?: boolean
+}
+
 /** Validate every asset, including unused assets, before any draw is exposed. */
-export function validateSkin(skin: Skin): Map<string, Set<Input>> {
+export function validateSkin(skin: Skin, options?: ValidateSkinOptions): Map<string, Set<Input>> {
   const inputs = new Map<string, Set<Input>>()
   const costs = new Map<string, number>()
   const active = new Set<string>()
@@ -211,12 +298,18 @@ export function validateSkin(skin: Skin): Map<string, Set<Input>> {
     return cost
   }
   for (const id of Object.keys(skin.animations)) visit(id)
+  const drawDepths = options?.checkDrawDepth === false ? null : animationDrawDepths(skin)
   for (const [name, slot] of Object.entries(skin.slots)) {
     const contract = slotRegistry.get(name)
     if (!contract)
       throw new Error(`unknown slot "${name}"`)
     if (!Object.hasOwn(skin.animations, slot.animation))
       throw new Error(`${name}: unknown animation "${slot.animation}"`)
+    if (drawDepths) {
+      const drawDepth = drawDepths.get(slot.animation) ?? 0
+      if (drawDepth > MAX_DRAW_DEPTH)
+        throw new Error(`${name}: animation "${slot.animation}" needs up to ${drawDepth} nested groups at draw time; the painter supports ${MAX_DRAW_DEPTH}`)
+    }
     for (const input of inputs.get(slot.animation)!) {
       const allowed = COMMON.has(input)
         || ((contract.kind === 'hold' || contract.kind === 'long-hold') && HOLD.has(input))

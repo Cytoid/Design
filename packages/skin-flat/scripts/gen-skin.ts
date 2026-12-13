@@ -422,32 +422,6 @@ function clearClip(flavor: ClearFlavor, grade: ClearGrade): AnimationDraft {
   }
 }
 
-/** `effects.missEffect` — the note powers down to a dim ghost and sinks. */
-function missClip(shape: EffectShape, cap?: { w: number, h: number }): AnimationDraft {
-  const gray: Color = 'theme:400'
-  const tracks: Record<string, Track> = {
-    k: { ease: { type: 'outCubic' } },
-    op: keys([key(0, 1), key(0.25, 1), key(1, 0)]),
-  }
-  const shrink = lerp(0.92, 0.75, T('k'))
-  const sink = mul(UNIT, lerp(0, 0.08, T('k')))
-  const widthFall = mul(A('ringW'), lerp(1, 0.6, T('k')))
-  const solid: Shape = shape === 'capsule'
-    ? capsule(mul(SIZE, cap!.w, shrink), mul(SIZE, cap!.h, shrink), { fill: 'theme:800', opacity: 0.9 })
-    : { type: 'circle', r: mul(R, shrink), fill: 'theme:800', opacity: 0.9 }
-  const outlineR = add(mul(R, lerp(1, 0.78, T('k'))), mul(A('ringW'), -0.5))
-  // capsule outline: r = R·lerp − W/2 and size = 2R, so
-  //   w = size·cap.w·(r/size·2)… folds to size·cap.w·lerp + cap.w·W
-  const outline: Shape = shape === 'capsule'
-    ? capsule(add(mul(SIZE, cap!.w, lerp(1, 0.78, T('k'))), mul(A('ringW'), -cap!.w), widthFall), add(mul(SIZE, cap!.h, lerp(1, 0.78, T('k'))), mul(A('ringW'), -cap!.h), widthFall), { stroke: gray, strokeWidth: widthFall, opacity: 1 })
-    : { type: 'circle', r: outlineR, stroke: gray, strokeWidth: widthFall, opacity: 1 }
-  return {
-    tracks,
-    properties: { opacity: T('op'), transform: { y: sink } },
-    layers: [solid, outline],
-  }
-}
-
 /** Exit reuses the enter asset under an independent fade track. */
 function exitClip(curve: { drop: number, fall: number, power: number }, enter: string, rewind = true): AnimationDraft {
   return {
@@ -945,7 +919,6 @@ export function buildFlatSkin(edge?: typeof EDGE): Skin {
     const holdEnter = skin.bind('hold:enter', holdEnterClip(false, 'Reads apart from a click: one smooth size ease, no overshoot, two lock brackets spin in on a heavy, viscous damping, landing on their rest pose ≈ 4 frames before the hit; size eases in on one long tail and lands with them. 600 ball splits: band rises to 400, a 900 socket opens (click\'s luminance inverted); circle glyph. Colours wake gently over p 0.3–0.85 (page cue).'))
     for (const [grade, animation] of Object.entries(clearAll(HOLD_CLEAR))) skin.bind(`hold:clear:${grade}`, animation)
     skin.bind('hold:exit', exitClip(EXIT.holdHead, holdEnter))
-    skin.bind('hold:miss', missClip('circle'))
     skin.bind('hold:press', holdPressClip(false))
     skin.bind('hold:loopUnder', holdPulseClip(false))
     skin.bind('hold:progress', holdProgressClip())
@@ -953,7 +926,6 @@ export function buildFlatSkin(edge?: typeof EDGE): Skin {
     const longHoldEnter = skin.bind('long-hold:enter', holdEnterClip(true, 'Reads apart from a click: one smooth size ease, no overshoot, two lock brackets spin in on a heavy, viscous damping, landing on their rest pose ≈ 4 frames before the hit; size eases in on one long tail and lands with them. 600 ball splits: band rises to 400, a 900 socket opens (click\'s luminance inverted); square glyph. Colours wake gently over p 0.3–0.85 (page cue).'))
     for (const [grade, animation] of Object.entries(clearAll(LONG_HOLD_CLEAR))) skin.bind(`long-hold:clear:${grade}`, animation)
     skin.bind('long-hold:exit', exitClip(EXIT.holdHead, longHoldEnter))
-    skin.bind('long-hold:miss', missClip('circle'))
     skin.bind('long-hold:press', holdPressClip(true))
     skin.bind('long-hold:loopUnder', holdPulseClip(true))
     skin.bind('long-hold:progress', holdProgressClip())
