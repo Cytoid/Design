@@ -1,4 +1,5 @@
 import type { LoadedSkin, NoteSkin, Skin, SkinDiagnosis } from '@cytoid/notes'
+import type { OfficialSkinDefinition } from '~/utils/official-skins'
 import { compileSkin, diagnoseSkin, loadSkinResources } from '@cytoid/notes'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 import JSZip from 'jszip'
@@ -48,29 +49,6 @@ function scheduleDispose(loaded: LoadedSkin | null | undefined) {
   }
 }
 
-function makeFlatEntry(): SkinEntry {
-  const flatMeta = OFFICIAL_SKINS.find(s => s.id === 'flat')!
-  return {
-    key: 'official:flat',
-    id: flatSkin.id,
-    name: flatSkin.name,
-    source: 'official',
-    originLabel: 'Official · Built-in',
-    tagline: flatMeta.tagline,
-    description: flatMeta.description,
-    author: flatMeta.author,
-    tags: flatMeta.tags,
-    rawJson: flatSkin,
-    document: flatSkin,
-    loaded: null,
-    compiled: flatDesigns,
-    diagnosis: diagnoseSkin(flatSkin, { fallback: false }),
-    assets: [],
-    totalAssetBytes: 0,
-    loadedAt: 0,
-  }
-}
-
 function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
 }
@@ -89,6 +67,39 @@ function metaTags(value: unknown): string[] | undefined {
     return undefined
   const tags = value.filter((tag): tag is string => typeof tag === 'string').map(tag => tag.trim()).filter(Boolean)
   return tags.length > 0 ? tags : undefined
+}
+
+/** Registry entry whose built-in skin is synchronously importable. */
+type AvailableOfficialSkin = OfficialSkinDefinition & {
+  builtin: NonNullable<OfficialSkinDefinition['builtin']>
+}
+
+function hasBuiltin(def: OfficialSkinDefinition): def is AvailableOfficialSkin {
+  return def.status === 'available' && def.builtin != null
+}
+
+function makeOfficialEntry(def: AvailableOfficialSkin): SkinEntry {
+  const { document, compiled } = def.builtin
+  return {
+    key: `official:${def.id}`,
+    id: document.id,
+    name: document.name,
+    source: 'official',
+    originLabel: 'Official · Built-in',
+    tagline: def.tagline,
+    description: def.description,
+    author: def.author,
+    version: metaString(metaRecord(document.meta)?.version),
+    tags: def.tags,
+    rawJson: document,
+    document,
+    loaded: null,
+    compiled,
+    diagnosis: diagnoseSkin(document, { fallback: false }),
+    assets: [],
+    totalAssetBytes: 0,
+    loadedAt: 0,
+  }
 }
 
 function findSkinJsonPath(paths: string[]): string | null {
@@ -134,10 +145,13 @@ function extractAssets(loaded: LoadedSkin, byteSizes: Map<string, number>): { as
   return { assets, totalAssetBytes }
 }
 
-const initialFlat = makeFlatEntry()
+const initialOfficialEntries = OFFICIAL_SKINS.filter(hasBuiltin).map(makeOfficialEntry)
 
-export const skinEntries = shallowRef<SkinEntry[]>([initialFlat])
-export const activeSkinKey = ref<string>(initialFlat.key)
+/** Official Flat stays the default skin and the fallback target for invalid custom skins. */
+export const DEFAULT_OFFICIAL_SKIN_KEY = 'official:flat'
+
+export const skinEntries = shallowRef<SkinEntry[]>(initialOfficialEntries)
+export const activeSkinKey = ref<string>(DEFAULT_OFFICIAL_SKIN_KEY)
 export const fallbackToFlat = ref<boolean>(true)
 export const skinLoading = ref<boolean>(false)
 export const skinLoadError = ref<string>('')
@@ -179,7 +193,7 @@ export function removeCustomSkin(key: string) {
   if (!target || target.source !== 'custom')
     return
   if (activeSkinKey.value === key)
-    activeSkinKey.value = 'official:flat'
+    activeSkinKey.value = DEFAULT_OFFICIAL_SKIN_KEY
   skinEntries.value = skinEntries.value.filter(e => e.key !== key)
   scheduleDispose(target.loaded)
 }
