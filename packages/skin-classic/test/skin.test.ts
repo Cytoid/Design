@@ -9,7 +9,7 @@ import type { Clip, DrawContext, GroupNode, NoteKind, SceneNode } from '@cytoid/
 
 import { readFileSync } from 'node:fs'
 import { compileSkin, diagnoseSkin, GRADES, MAX_DRAW_DEPTH, NOTE_KINDS, noteTiming, parseSkin, TIMED_GRADES, TIMINGS, validateSkin } from '@cytoid/notes'
-import { classicSkin, createContext, createPalette, tokens } from '@cytoid/skin-classic'
+import { classicSkin, createContext, createPalette, holdBody, holdBodyAlpha, longHoldBody, renderNote, tokens } from '@cytoid/skin-classic'
 import { describe, expect, it } from 'vitest'
 import { buildClassicSkin } from '../scripts/gen-skin'
 
@@ -622,5 +622,94 @@ describe('classic timing feedback', () => {
     expect(fast.length).toBeGreaterThan(0)
     expect(slow.length).toBeGreaterThan(0)
     expect(fast.map(g => g.points)).not.toEqual(slow.map(g => g.points))
+  })
+
+  it('renders no judgement text on any kind and matches combined to timing-only', () => {
+    for (const kind of NOTE_KINDS) {
+      const ctx = createContext(kind)
+      for (const grade of GRADES) {
+        const node = compiled[kind].feedback.judgement[grade].draw(0.15, ctx)
+        expect(leavesOf(node, 'poly'), `${kind}:feedback:judgement:${grade}`).toHaveLength(0)
+      }
+      for (const grade of TIMED_GRADES) {
+        for (const timing of TIMINGS) {
+          const timingNode = compiled[kind].feedback.timing[grade][timing].draw(0.15, ctx)
+          const combinedNode = compiled[kind].feedback.combined[grade][timing].draw(0.15, ctx)
+          expect(combinedNode).toEqual(timingNode)
+        }
+      }
+    }
+    // Drag kinds (`EffectController.cs:252,293`) emit no Early/Late indicator.
+    for (const dragKind of ['drag-head', 'drag-child', 'click-drag-child'] as const) {
+      const ctx = createContext(dragKind)
+      expect(leavesOf(compiled[dragKind].feedback.timing.great.fast.draw(0.15, ctx), 'poly')).toHaveLength(0)
+    }
+  })
+})
+
+describe('classic clear/miss single-ring FX and miss lifecycle', () => {
+  it('draws a single FlatFX ring (+ shrinking Fill on tap/flick clears, ring-only on drag/miss)', () => {
+    const clickClear = compiled.click.clear.perfect.draw(0.1, createContext('click'))
+    const clickCircles = leavesOf(clickClear, 'circle')
+    expect(clickCircles.filter(c => c.stroke !== undefined)).toHaveLength(1)
+    expect(clickCircles.filter(c => c.fill !== undefined)).toHaveLength(1)
+
+    const flickClear = compiled.flick.clear.perfect.draw(0.1, createContext('flick'))
+    expect(leavesOf(flickClear, 'poly').filter(p => p.stroke !== undefined)).toHaveLength(1)
+    expect(leavesOf(flickClear, 'circle').filter(c => c.fill !== undefined)).toHaveLength(1)
+    expect(leavesOf(flickClear, 'circle').filter(c => c.stroke !== undefined)).toHaveLength(0)
+
+    const dragClear = compiled['drag-head'].clear.perfect.draw(0.1, createContext('drag-head'))
+    expect(leavesOf(dragClear, 'circle')).toHaveLength(1)
+    expect(leavesOf(dragClear, 'circle')[0]!.stroke).toBeDefined()
+
+    const clickMiss = compiled.click.miss!.draw(0.1, createContext('click'))
+    expect(leavesOf(clickMiss, 'circle')).toHaveLength(1)
+    expect(leavesOf(clickMiss, 'circle')[0]!.stroke).toBeDefined()
+  })
+
+  it('keeps non-drop notes frozen on enter(1) through exit until miss fires', () => {
+    for (const kind of ['click', 'hold', 'long-hold', 'drag-head', 'drag-child', 'flick', 'click-drag-head', 'click-drag-child'] as const) {
+      const ctx = createContext(kind)
+      const enterEnd = compiled[kind].enter.draw(1, ctx)
+      const exitMid = compiled[kind].exit!.draw(0.15, ctx)
+      // exit holds the exact settled hit pose with no opacity fade
+      expect(root(exitMid).opacity).toBeUndefined()
+      expect(root(exitMid).children).toEqual([enterEnd])
+
+      // at both early/immediate misses (since < exit.duration) and deadline misses,
+      // composeNote plays the Classic miss ripple immediately from t = 0
+      for (const since of [0.1, compiled[kind].exit!.duration + 0.1]) {
+        const missScene = renderNote(kind, { phase: 'miss', t: 0.1, since }, ctx, { skin: compiled })
+        const expectedMiss = compiled[kind].miss!.draw(0.1, ctx)
+        expect(nodesOf(missScene)).toEqual(expect.arrayContaining(nodesOf(expectedMiss)))
+      }
+    }
+    // Hold body stays solid during exit and hides immediately on miss (even early release)
+    expect(holdBodyAlpha('hold', { phase: 'exit', t: 0.25 }, compiled)).toBe(1)
+    expect(holdBodyAlpha('hold', { phase: 'miss', t: 0.05, since: 0.1 }, compiled)).toBe(0)
+    expect(holdBodyAlpha('hold', { phase: 'miss', t: 0.05, since: 0.35 }, compiled)).toBe(0)
+  })
+
+  it('clips hold and long-hold bodies strictly outside the live entering head mask radius', () => {
+    const R = radius('hold')
+    const hCtx = createContext('hold', { bodyDirection: 'down' })
+    const hBody = root(holdBody({ length: 160, progress: 0, appear: 0.25, t: 0 }, hCtx, compiled))
+    const hClipGroup = hBody.children[0] as GroupNode
+    const expectedMaskR = R * 0.98 * (C.tapInitialScale + (1 - C.tapInitialScale) * 0.25)
+    expect(hClipGroup.clip?.type).toBe('rect')
+    if (hClipGroup.clip?.type === 'rect') {
+      expect(hClipGroup.clip.y).toBeCloseTo(expectedMaskR, 9)
+      expect(hClipGroup.clip.h).toBeCloseTo(160 - expectedMaskR, 9)
+    }
+
+    const lhCtx = createContext('long-hold')
+    const lhBody = root(longHoldBody({ top: 180, bottom: 180, progress: 0, appear: 0.25, t: 0 }, lhCtx, compiled))
+    expect(lhBody.children).toHaveLength(2)
+    const [topGroup, bottomGroup] = lhBody.children as [GroupNode, GroupNode]
+    if (topGroup.clip?.type === 'rect' && bottomGroup.clip?.type === 'rect') {
+      expect(topGroup.clip.y + topGroup.clip.h).toBeCloseTo(-expectedMaskR, 9)
+      expect(bottomGroup.clip.y).toBeCloseTo(expectedMaskR, 9)
+    }
   })
 })

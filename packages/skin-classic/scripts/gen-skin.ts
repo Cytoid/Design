@@ -435,11 +435,22 @@ function activeClip(enter: string, note: string): AnimationDraft {
 }
 
 /**
- * Classic exit: holds the settled hit pose (no Flat rewind) while fading cleanly
- * out over the exit window. For Drop notes, matches `DropNoteOffset.ComputeExitAlpha`
- * (linear 1 → 0 over 0.15 s while riding past the scanline).
+ * Classic non-drop exit (`ClassicNoteRenderer.cs:113,159,172,188-192`):
+ * Classic has NO late fade or rewind — an unjudged note stays solidly frozen
+ * on its enter final frame (`p = 1`, full opacity) until the miss threshold.
  */
-function exitClip(enter: string, curve: { drop: number, fall: number, power: number }, note: string): AnimationDraft {
+function classicHoldExitClip(enter: string, note: string): AnimationDraft {
+  return {
+    note,
+    layers: [{ source: { animation: enter, sample: { from: 1, to: 1 } } }],
+  }
+}
+
+/**
+ * Classic drop exit (`DropNoteOffset.cs:83-90`, commit `309091e7`):
+ * Drop capsules ride past the scanline while fading linearly 1 → 0 over 0.15 s.
+ */
+function dropExitClip(enter: string, curve: { drop: number, fall: number, power: number }, note: string): AnimationDraft {
   return {
     note,
     tracks: {
@@ -466,20 +477,16 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
   const isMiss = !!opts.miss
   const isDiamond = !!opts.diamond
 
-  // FlatFX Ripple (`type = 1`, `easing = 11` = QuinticEaseOut / `outQuint`):
-  // `end.size` is 5.0 for normal notes and 4.0 (0.8×) for drag notes.
-  // `thickness` thins from 1.333 → 0.333 world units (4:1 ratio).
+  // In Cytoid's Unity prefabs (`ClearFx.prefab`, `ClearDragFx.prefab`, `MissFx.prefab`),
+  // the root ParticleSystemRenderer (`NoteRingMat`) has `m_Enabled: 0` (disabled).
+  // Classic renders ONLY ONE expanding ring: the `FlatFX` Ripple (`type = 1`,
+  // `easing = 11` = QuinticEaseOut / `outQuint`; `end.size` 5.0 normal, 4.0 drag;
+  // `thickness` 1.333 → 0.333; `sectorCount` 4 diamond for Flick, 24 circle otherwise).
   const sizeScale = isDrag ? 0.8 : 1
-  const particleEnd = isMiss ? 0.625 : 0.52 // ClearFx 0.2s / 0.4s; MissFx 0.25s / 0.4s
+  const fillEnd = 0.52 // ClearFx.prefab Fill child (`m_Enabled: 1`, 0.2 s / 0.4 s)
 
   const tracks: Record<string, Track> = {
     rippleK: { ease: { type: 'outQuint' } },
-    ringSize: keys([key(0, 0), key(particleEnd, 1, { type: 'outQuad' })]),
-    ringAlpha: keys([
-      key(0, 1),
-      key(particleEnd * 0.666, 0.392),
-      key(particleEnd, 0),
-    ]),
   }
 
   const rippleOuter = mul(UNIT, lerp(0.32 * sizeScale, 1.05 * sizeScale, T('rippleK')))
@@ -501,45 +508,34 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
         opacity: rippleOpacity,
       }
 
-  // ParticleSystem Ring (`ClearFx` scalar 1.3 / `ClearDragFx` 1.333 * 0.75 / `MissFx` 1.0)
-  const particleRadiusFactor = isMiss ? 0.5 : isDrag ? 0.52 : 0.65
-  const particleR = mul(UNIT, particleRadiusFactor, T('ringSize'))
-  const particleRing: Shape = {
-    type: 'circle',
-    r: mul(particleR, C.ringCenterR),
-    stroke: 'theme:400',
-    strokeWidth: mul(particleR, C.ringWidthR),
-    opacity: T('ringAlpha'),
-    when: gate({ until: particleEnd }),
-  }
+  const layers: Shape[] = [ripple]
 
-  const layers: Shape[] = [ripple, particleRing]
-
-  // `ClearFx.prefab` Fill child (non-drag, non-miss): shrinking `NoteFill` disc (`inQuad`, 1 → 0)
+  // `ClearFx.prefab` Fill child (`m_Enabled: 1`, non-drag, non-miss only):
+  // shrinking `NoteFill` disc (`inQuad`, 1 → 0, alpha 1 → 0.251 @ 0.8 → 0).
   if (!isDrag && !isMiss) {
-    tracks.fillSize = keys([key(0, 1), key(particleEnd, 0, { type: 'inQuad' })])
+    tracks.fillSize = keys([key(0, 1), key(fillEnd, 0, { type: 'inQuad' })])
     tracks.fillAlpha = keys([
       key(0, 1),
-      key(particleEnd * 0.8, 0.251),
-      key(particleEnd, 0),
+      key(fillEnd * 0.8, 0.251),
+      key(fillEnd, 0),
     ])
     layers.push({
       type: 'circle',
       r: mul(UNIT, 0.5 * C.ringInnerR, T('fillSize')),
       fill: 'theme:400',
       opacity: T('fillAlpha'),
-      when: gate({ until: particleEnd }),
+      when: gate({ until: fillEnd }),
     })
   }
 
   return {
     note: isMiss
-      ? 'Classic MissFx + FlatFX ripple: outQuint thinning ripple and expanding MissFx ring in miss grade color.'
+      ? 'Classic MissFx: single FlatFX outQuint thinning ripple in miss grade color.'
       : isDiamond
-        ? 'Classic Flick ClearFx + 4-sector diamond FlatFX ripple (outQuint) + expanding ring + shrinking fill disc.'
+        ? 'Classic Flick ClearFx: single 4-sector diamond FlatFX outQuint ripple + shrinking Fill disc.'
         : isDrag
-          ? 'Classic ClearDragFx + FlatFX ripple (0.8× radius, outQuint) + expanding ring.'
-          : 'Classic ClearFx + FlatFX ripple (outQuint) + expanding ring + shrinking fill disc.',
+          ? 'Classic ClearDragFx: single FlatFX outQuint ripple (0.8× radius).'
+          : 'Classic ClearFx: single FlatFX outQuint ripple + shrinking Fill disc.',
     tracks,
     layers,
   }
@@ -579,20 +575,20 @@ export function buildClassicSkin(): Skin {
   // Click
   const clickEnter = skin.bind('click:enter', clickEnterClip())
   bindClears('click', tapClear)
-  skin.bind('click:exit', exitClip(clickEnter, EXIT.tap, 'Classic Click exit: holds hit pose without rewind while fading out.'))
+  skin.bind('click:exit', classicHoldExitClip(clickEnter, 'Classic Click exit: stays fixed on enter(1) until miss (no late fade).'))
   skin.bind('click:miss', tapMiss)
 
   // Click Drag Head (`click-drag-head:active` intentionally unbound per PR #110 runtime)
   const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickDragHeadEnterClip())
   bindClears('click-drag-head', tapClear)
-  skin.bind('click-drag-head:exit', exitClip(clickDragHeadEnter, EXIT.tap, 'Classic Click Drag Head exit: holds hit pose while fading out.'))
+  skin.bind('click-drag-head:exit', classicHoldExitClip(clickDragHeadEnter, 'Classic Click Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-head:miss', tapMiss)
   skin.bind('click-drag-head:chainLink', chainLinkAnimation(), { period: 0 })
 
   // Drag Head
   const dragHeadEnter = skin.bind('drag-head:enter', dragHeadEnterClip())
   bindClears('drag-head', dragClear)
-  skin.bind('drag-head:exit', exitClip(dragHeadEnter, EXIT.tap, 'Classic Drag Head exit: holds hit pose while fading out.'))
+  skin.bind('drag-head:exit', classicHoldExitClip(dragHeadEnter, 'Classic Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('drag-head:miss', dragMiss)
   skin.bind('drag-head:active', activeClip(dragHeadEnter, 'Classic Drag Head sliding along chain at its hit pose (period 0).'), { period: 0 })
   skin.bind('drag-head:chainLink', chainLinkAnimation(), { period: 0 })
@@ -600,24 +596,24 @@ export function buildClassicSkin(): Skin {
   // Drag Child & Click Drag Child
   const dragChildEnter = skin.bind('drag-child:enter', dragChildEnterClip('Classic Drag Child (DragChild.prefab): ringless solid theme:400 bead, linear 0.7→1 scale.'))
   bindClears('drag-child', dragClear)
-  skin.bind('drag-child:exit', exitClip(dragChildEnter, EXIT.dragChild, 'Classic Drag Child exit: linear fade over 0.15 s.'))
+  skin.bind('drag-child:exit', classicHoldExitClip(dragChildEnter, 'Classic Drag Child exit: stays fixed on enter(1) until miss.'))
   skin.bind('drag-child:miss', dragMiss)
 
   const clickDragChildEnter = skin.bind('click-drag-child:enter', dragChildEnterClip('Classic Click Drag Child: same ringless bead as Drag Child.'))
   bindClears('click-drag-child', dragClear)
-  skin.bind('click-drag-child:exit', exitClip(clickDragChildEnter, EXIT.dragChild, 'Classic Click Drag Child exit: linear fade over 0.15 s.'))
+  skin.bind('click-drag-child:exit', classicHoldExitClip(clickDragChildEnter, 'Classic Click Drag Child exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-child:miss', dragMiss)
 
   // Flick
   const flickEnter = skin.bind('flick:enter', flickEnterClip())
   bindClears('flick', flickClear)
-  skin.bind('flick:exit', exitClip(flickEnter, EXIT.tap, 'Classic Flick exit: holds settled diamond & closed arrows while fading out.'))
+  skin.bind('flick:exit', classicHoldExitClip(flickEnter, 'Classic Flick exit: stays fixed on settled diamond & closed arrows until miss.'))
   skin.bind('flick:miss', flickMiss)
 
   // Hold
   const holdEnter = skin.bind('hold:enter', holdEnterClip(false))
   bindClears('hold', tapClear)
-  skin.bind('hold:exit', exitClip(holdEnter, EXIT.holdHead, 'Classic Hold head exit: holds hit pose while fading out.'))
+  skin.bind('hold:exit', classicHoldExitClip(holdEnter, 'Classic Hold head exit: stays fixed on enter(1) until miss.'))
   skin.bind('hold:miss', tapMiss)
   skin.bind('hold:press', holdPressClip())
   skin.bind('hold:loopUnder', holdLoopUnderClip(), { period: C.holdLoopPeriod })
@@ -627,7 +623,7 @@ export function buildClassicSkin(): Skin {
   // Long Hold
   const longHoldEnter = skin.bind('long-hold:enter', holdEnterClip(true))
   bindClears('long-hold', tapClear)
-  skin.bind('long-hold:exit', exitClip(longHoldEnter, EXIT.holdHead, 'Classic Long Hold head exit: holds hit pose while fading out.'))
+  skin.bind('long-hold:exit', classicHoldExitClip(longHoldEnter, 'Classic Long Hold head exit: stays fixed on enter(1) until miss.'))
   skin.bind('long-hold:miss', tapMiss)
   skin.bind('long-hold:press', holdPressClip())
   skin.bind('long-hold:loopUnder', holdLoopUnderClip(), { period: C.holdLoopPeriod })
@@ -637,11 +633,11 @@ export function buildClassicSkin(): Skin {
   // Drop Click & Drop Drag (exit IS the miss ride per `DropNoteOffset.cs`; no `:miss` slot)
   const dropClickEnter = skin.bind('drop-click:enter', dropEnterClip(DROP_CLICK_SPEC, 'Classic Drop Click capsule (DropClickNote.prefab): white ring capsule, theme:400 fill, white inner core (period 0).'), { period: 0 })
   bindClears('drop-click', tapClear)
-  skin.bind('drop-click:exit', exitClip(dropClickEnter, EXIT.drop, 'Classic Drop Click exit ride: linear 1→0 fade over 0.15 s past the scanline.'))
+  skin.bind('drop-click:exit', dropExitClip(dropClickEnter, EXIT.drop, 'Classic Drop Click exit ride: linear 1→0 fade over 0.15 s past the scanline.'))
 
   const dropDragEnter = skin.bind('drop-drag:enter', dropEnterClip(DROP_DRAG_SPEC, 'Classic Drop Drag capsule (DropDragNote.prefab): shorter white ring capsule with theme:400 fill (period 0).'), { period: 0 })
   bindClears('drop-drag', dragClear)
-  skin.bind('drop-drag:exit', exitClip(dropDragEnter, EXIT.drop, 'Classic Drop Drag exit ride: linear 1→0 fade over 0.15 s past the scanline.'))
+  skin.bind('drop-drag:exit', dropExitClip(dropDragEnter, EXIT.drop, 'Classic Drop Drag exit ride: linear 1→0 fade over 0.15 s past the scanline.'))
 
   // Feedback (EARLY / LATE + Classic judgement + combined)
   bindFeedback(skin)

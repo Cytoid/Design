@@ -43,14 +43,15 @@ export function renderNote(kind: NoteKind, state: NoteState, ctx: DrawContext = 
 }
 
 export function holdBodyAlpha(kind: NoteKind, state: NoteState, skin: NoteSkin = designs): number {
+  const d = skin[kind]
   switch (state.phase) {
     case 'enter':
     case 'holding':
       return 1
     case 'exit':
-      return exitAlpha(state.t, tokens.time.exit.holdBody)
+      return d.miss ? 1 : exitAlpha(state.t, tokens.time.exit.holdBody)
     case 'miss': {
-      const since = missExitTime(skin[kind], state)
+      const since = missExitTime(d, state)
       return since == null ? 0 : exitAlpha(since, tokens.time.exit.holdBody)
     }
     default:

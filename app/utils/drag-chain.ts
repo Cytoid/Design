@@ -1,5 +1,5 @@
-import type { Direction, Grade, NoteKind, NoteSkin, NoteState, Palette, Timing } from '@cytoid/notes'
-import { clamp01, drawScene } from '@cytoid/notes'
+import type { Direction, Grade, NoteKind, NoteSkin, NoteState, Palette, SceneNode, Timing } from '@cytoid/notes'
+import { bounds, clamp01, drawScene } from '@cytoid/notes'
 import { chainLink, createContext, renderNote, tokens } from '@cytoid/skin-flat'
 import { MISS_DEADLINE } from '~/composables/clips'
 
@@ -67,10 +67,82 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
   // static-coordinate PNG/sequence skins match vector skins.
   const base = { palette: opts.palette, direction: opts.direction, scale: 1 }
   const headingTo = (a: { x: number, y: number }, b: { x: number, y: number }) => Math.atan2(b.x - a.x, -(b.y - a.y))
+  const focus = focusHead ? 0 : 1
+
+  // Pre-evaluate every visible node so we know each node's live outer radius
+  // before painting the chain links — replicating Cytoid's per-note SpriteMask
+  // (`VisibleOutsideMask`) so drag lines never show through semi-transparent
+  // entering heads or children. Capped to `ctx.size / 2` so Flat's translucent
+  // approach halo and outer shadow bands never over-clip chain links.
+  const bodyMaskRadius = (scene: SceneNode, kind: NoteKind): number => {
+    const box = bounds(scene)
+    if (!box)
+      return 0
+    const measured = Math.max(box[2] - box[0], box[3] - box[1]) * 0.5
+    const maxBody = createContext(kind, base).size * 0.5
+    return Math.min(measured, maxBody) * safeScale * 0.98
+  }
+  const preparedNodes: ({ x: number, y: number, scene: SceneNode, maskRadius: number } | null)[] = [null, null, null]
+  for (let i = 0; i < 3; i++) {
+    const n = nodes[i]!
+    const kind = kinds[i]!
+    const hit = hits[i]!
+    if (t < hit) {
+      const win = i === focus ? 1.5 : 1.2
+      const p = clamp01((t - (hit - win)) / win)
+      if (p > 0) {
+        const scene = renderNote(kind, { phase: 'enter', p, t: t - (hit - win) }, createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) }), { judgement: false, skin: opts.skin })
+        preparedNodes[i] = { x: n.x, y: n.y, scene, maskRadius: bodyMaskRadius(scene, kind) }
+      }
+    }
+    else if (t - hit <= clearDur + lateOf(i)) {
+      const since = t - hit
+      const nctx = createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) })
+      const timing = i === 0 ? opts.timing ?? undefined : undefined
+      const state: NoteState = !miss
+        ? { phase: 'clear', grade: opts.grade as Exclude<Grade, 'miss'>, t: since, timing }
+        : since < lateOf(i)
+          ? { phase: 'exit', t: since }
+          : { phase: 'miss', t: since - lateOf(i), since }
+      const scene = renderNote(kind, state, nctx, { judgement: opts.judgement, timing: !!opts.timing, skin: opts.skin })
+      preparedNodes[i] = { x: n.x, y: n.y, scene, maskRadius: state.phase === 'exit' ? bodyMaskRadius(scene, kind) : 0 }
+    }
+  }
+
+  // the head sprite slides along the chain after its hit (a missed head stops
+  // it); Cytoid paints earlier chain notes above later ones, so it rides on top
+  // of the node it is approaching — only its own trigger burst sits above it
+  const follow = t >= hits[0]! && t < hits[2]! && opts.grade !== 'miss'
+    ? (() => {
+        const seg = t < hits[1]! ? 0 : 1
+        const a = nodes[seg]!
+        const b = nodes[seg + 1]!
+        const alpha = (t - hits[seg]!) / (hits[seg + 1]! - hits[seg]!)
+        const followKind: NoteKind = click ? 'drag-head' : headKind
+        const followCtx = click
+          ? { ...createContext(followKind, { ...base, heading: headingTo(a, b) }), palette: opts.palette.family('click', opts.direction) }
+          : createContext(followKind, { ...base, heading: headingTo(a, b) })
+        const scene = renderNote(followKind, { phase: 'active', t: t - hits[0]! }, followCtx, { judgement: false, skin: opts.skin })
+        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, scene, maskRadius: bodyMaskRadius(scene, followKind) }
+      })()
+    : null
+
   // connections grow toward the next node (arriving ~1s before its judgement,
   // like Cytoid's DragLineElement) and retract behind it after the source is
-  // hit — the engine owns that window: the skin's template is rotated onto
-  // the link and clipped to it (stage.ts parity)
+  // hit — intersect each node's inverse circle clip sequentially so overlapping
+  // nodes (e.g. `follow` sliding over an entering child) stay masked.
+  ctx.save()
+  const maskCircles = [
+    ...preparedNodes.filter((n): n is NonNullable<typeof n> => n !== null && n.maskRadius > 0.5),
+    ...(follow && follow.maskRadius > 0.5 ? [follow] : []),
+  ]
+  for (const circle of maskCircles) {
+    ctx.beginPath()
+    ctx.rect(-width / 2, -height / 2, width, height)
+    ctx.moveTo(circle.x + circle.maskRadius, circle.y)
+    ctx.arc(circle.x, circle.y, circle.maskRadius, 0, Math.PI * 2, true)
+    ctx.clip('evenodd')
+  }
   for (let i = 0; i < 2; i++) {
     const growStart = hits[i]! - 1.233
     const lead = clamp01((t - growStart) / ((hits[i + 1]! - 0.968) - growStart))
@@ -93,59 +165,25 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
       children: [{ type: 'group', transform: { scale: safeScale }, children: [template] }],
     })
   }
-  const focus = focusHead ? 0 : 1
+  ctx.restore()
+
   const drawNode = (i: number) => {
-    const n = nodes[i]!
-    const kind = kinds[i]!
-    const hit = hits[i]!
+    const prepared = preparedNodes[i]
+    if (!prepared)
+      return
     ctx.save()
-    ctx.translate(n.x, n.y)
+    ctx.translate(prepared.x, prepared.y)
     ctx.scale(safeScale, safeScale)
-    if (t < hit) {
-      // context nodes enter over their own windows; the focus fills the approach
-      const win = i === focus ? 1.5 : 1.2
-      const p = clamp01((t - (hit - win)) / win)
-      if (p > 0)
-        drawScene(ctx, renderNote(kind, { phase: 'enter', p, t: t - (hit - win) }, createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) }), { judgement: false, skin: opts.skin }))
-    }
-    else if (t - hit <= clearDur + lateOf(i)) {
-      const since = t - hit
-      // drag heads point along the chain — the exit rewinds the head with its arrow
-      const nctx = createContext(kind, { ...base, heading: headingTo(n, nodes[i + 1] ?? n) })
-      // only the head is pressed — auto-cleared children never carry a timing
-      const timing = i === 0 ? opts.timing ?? undefined : undefined
-      const state: NoteState = !miss
-        ? { phase: 'clear', grade: opts.grade as Exclude<Grade, 'miss'>, t: since, timing }
-        : since < lateOf(i)
-          ? { phase: 'exit', t: since }
-          : { phase: 'miss', t: since - lateOf(i), since }
-      drawScene(ctx, renderNote(kind, state, nctx, { judgement: opts.judgement, timing: !!opts.timing, skin: opts.skin }))
-    }
+    drawScene(ctx, prepared.scene)
     ctx.restore()
   }
-  // the head sprite slides along the chain after its hit (a missed head stops
-  // it); Cytoid paints earlier chain notes above later ones, so it rides on top
-  // of the node it is approaching — only its own trigger burst sits above it
-  const follow = t >= hits[0]! && t < hits[2]! && opts.grade !== 'miss'
-    ? (() => {
-        const seg = t < hits[1]! ? 0 : 1
-        const a = nodes[seg]!
-        const b = nodes[seg + 1]!
-        const alpha = (t - hits[seg]!) / (hits[seg + 1]! - hits[seg]!)
-        const followKind: NoteKind = click ? 'drag-head' : headKind
-        const followCtx = click
-          ? { ...createContext(followKind, { ...base, heading: headingTo(a, b) }), palette: opts.palette.family('click', opts.direction) }
-          : createContext(followKind, { ...base, heading: headingTo(a, b) })
-        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, kind: followKind, ctx: followCtx, activeT: t - hits[0]! }
-      })()
-    : null
   drawNode(1)
   drawNode(2)
   if (follow) {
     ctx.save()
     ctx.translate(follow.x, follow.y)
     ctx.scale(safeScale, safeScale)
-    drawScene(ctx, renderNote(follow.kind, { phase: 'active', t: follow.activeT }, follow.ctx, { judgement: false, skin: opts.skin }))
+    drawScene(ctx, follow.scene)
     ctx.restore()
   }
   drawNode(0)

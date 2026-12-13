@@ -2,7 +2,7 @@ import type { Direction, NoteAppearance, NoteSkin, Palette, SceneNode } from '@c
 import type { ParsedChart } from './chart'
 import type { BoardRect } from './layout'
 import type { DerivedFrame, DerivedNote, DeriveOptions, Position } from './state'
-import { clamp01, group } from '@cytoid/notes'
+import { bounds, clamp01, group } from '@cytoid/notes'
 /**
  * Pixi stage for the player: turns `deriveFrame` output into display
  * objects drawn with the design library's vector clips — live, no baking.
@@ -117,8 +117,8 @@ export class PlayStage {
       this.scanlineView.visible = false
     }
 
-    this.syncSegments(frame, palette, scale, board)
-    this.syncNotes(frame, palette, scale, { judgement, timing, skin }, board, screen)
+    const noteMaskRadius = this.syncNotes(frame, palette, scale, { judgement, timing, skin }, board, screen)
+    this.syncSegments(frame, palette, scale, board, noteMaskRadius)
     this.syncHud(hud ?? null, board, screen, t)
     this.cullUnseen(frame)
   }
@@ -174,7 +174,7 @@ export class PlayStage {
       text.style.fontSize = px
   }
 
-  private syncSegments(frame: DerivedFrame, palette: Palette, scale: number, board: BoardRect) {
+  private syncSegments(frame: DerivedFrame, palette: Palette, scale: number, board: BoardRect, noteMaskRadius: Map<number, number>) {
     const { chainLink, createContext } = this.options.appearance
     const safeScale = Math.max(1e-4, scale)
     const seen = new Set<string>()
@@ -192,9 +192,19 @@ export class PlayStage {
       const ctx = createContext(seg.kind, { palette, direction: seg.direction, scale: 1 })
       // The skin authors the full 0..length template; growth and retraction
       // are gameplay timing — the engine rotates it onto the link (template
-      // +y toward the destination) and clips it to the lead/trail window.
+      // +y toward the destination) and clips it to the lead/trail window,
+      // trimmed outside both endpoint notes' live radii (SpriteMask parity).
       const template = chainLink({ length: length / safeScale, t: seg.elapsed }, ctx, this.options.skin)
       if (!template) {
+        view.setScene(null)
+        continue
+      }
+      const [fromIdRaw, toIdRaw] = seg.key.split('->')
+      const fromR = noteMaskRadius.get(Number(fromIdRaw)) ?? 0
+      const toR = noteMaskRadius.get(Number(toIdRaw)) ?? 0
+      const clipStart = Math.max(seg.trail * length, fromR)
+      const clipEnd = Math.min(seg.lead * length, Math.max(0, length - toR))
+      if (clipEnd <= clipStart) {
         view.setScene(null)
         continue
       }
@@ -206,7 +216,7 @@ export class PlayStage {
           y: seg.from.y - board.y,
           rotate: Math.atan2(-(seg.to.x - seg.from.x), seg.to.y - seg.from.y),
         },
-        clip: { type: 'rect', x: -width, y: seg.trail * length, w: width * 2, h: (seg.lead - seg.trail) * length },
+        clip: { type: 'rect', x: -width, y: clipStart, w: width * 2, h: clipEnd - clipStart },
         children: [{ type: 'group', transform: { scale: safeScale }, children: [template] }],
       })
     }
@@ -223,7 +233,8 @@ export class PlayStage {
     text: NoteRenderOptions,
     board: BoardRect,
     screen: BoardRect,
-  ) {
+  ): Map<number, number> {
+    const maskRadius = new Map<number, number>()
     // frame.notes is ordered latest→earliest (bottom→top painting order)
     for (let i = 0; i < frame.notes.length; i++) {
       const d = frame.notes[i]!
@@ -234,8 +245,11 @@ export class PlayStage {
         this.layers.notes.addChild(view)
       }
       this.layers.notes.setChildIndex(view, i)
-      this.syncNote(view, d, palette, scale, text, board, screen)
+      const r = this.syncNote(view, d, palette, scale, text, board, screen)
+      if (r > 0)
+        maskRadius.set(d.note.id, r)
     }
+    return maskRadius
   }
 
   private syncNote(
@@ -246,7 +260,7 @@ export class PlayStage {
     text: NoteRenderOptions,
     board: BoardRect,
     screen: BoardRect,
-  ) {
+  ): number {
     const { createContext, holdBody, holdBodyAlpha, longHoldBody, renderNote } = this.options.appearance
     const safeScale = Math.max(1e-4, scale)
     const note = d.note
@@ -299,6 +313,7 @@ export class PlayStage {
     }
 
     // the note sprite (steady pose while a triggered head follows the chain)
+    let maskRadius = 0
     if (d.follow) {
       parts.push(group([renderNote(d.kind, { phase: 'active', t: d.followT }, ctx, { judgement: false, skin: text.skin })], { transform: { scale: safeScale } }))
       // the clear/miss burst stays at the trigger point, on top — only while
@@ -310,17 +325,28 @@ export class PlayStage {
       }
     }
     else if (d.state) {
+      const scene = renderNote(d.kind, d.state, ctx, text)
+      if (d.state.phase === 'enter' || d.state.phase === 'exit') {
+        const box = bounds(scene)
+        if (box) {
+          const measured = Math.max(box[2] - box[0], box[3] - box[1]) * 0.5
+          // Cap to the note body radius so Flat's translucent approach halo
+          // and outer edge bands never over-clip chain links.
+          maskRadius = Math.min(measured, ctx.size * 0.5) * safeScale * 0.98
+        }
+      }
       // hold clears play where the scanline is the moment the hold ends:
       // the burst is anchored at the note's end position
       const tail = clearAnchor(d, board)
       parts.push(tail
-        ? group([renderNote(d.kind, d.state, ctx, text)], { transform: { x: tail.x - d.pos.x, y: tail.y - d.pos.y, scale: safeScale } })
-        : group([renderNote(d.kind, d.state, ctx, text)], { transform: { scale: safeScale } }))
+        ? group([scene], { transform: { x: tail.x - d.pos.x, y: tail.y - d.pos.y, scale: safeScale } })
+        : group([scene], { transform: { scale: safeScale } }))
     }
 
     const live = d.follow ?? d.pos
     view.position.set(live.x - board.x, live.y - board.y)
     view.setScene(parts.length > 1 ? group(parts) : parts[0]!)
+    return maskRadius
   }
 
   private dropSegment(key: string, view: SceneView) {

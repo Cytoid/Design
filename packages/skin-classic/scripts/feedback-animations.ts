@@ -1,15 +1,14 @@
 /**
- * Classic Cytoid feedback animations:
- * - Timing (`feedback:timing`): Classic white `EARLY` / `LATE` centered on the
- *   note, matching `ClearFx.prefab`'s `EarlyText` / `LateText` particle curves
- *   (scale 0 → 1 outQuad over 0..0.43, alpha 1 → 0.251 @ 0.8 → 0 @ 1).
- * - Judgement (`feedback:judgement`): clean Classic-styled geometric grade label
- *   (PERFECT / GREAT / GOOD / BAD / MISS) with matching pop + smooth fade.
- * - Combined (`feedback:combined`): grade label centered with smaller white
- *   EARLY / LATE tucked beneath it.
+ * Classic Cytoid feedback animations (`EffectController.cs` + `ClearFx.prefab`):
+ * - Classic has NO floating judgement text (`PERFECT` / `GREAT` / `GOOD` / `BAD` / `MISS`),
+ *   so every `feedback:judgement:*` slot is intentionally empty (`layers: []`).
+ * - Timing (`feedback:timing` and `feedback:combined`) renders ONLY Classic's centered
+ *   white `EARLY` / `LATE` indicator (`ClearFx.prefab` `EarlyText` / `LateText`:
+ *   scale 0 → 1 outQuad over 0..0.43, alpha 1 → 0.251 @ 0.8 → 0 @ 1) on non-drag
+ *   kinds (`EffectController.cs:252,293`: drag types never show Early/Late).
  */
 import type { AnimationDraft, Shape, SkinBuilder } from '@cytoid/design-tools/authoring'
-import type { SkinColorBinding as Color, Grade, Timing, SkinTrack as Track, SkinValue as Value } from '@cytoid/notes'
+import type { SkinColorBinding as Color, NoteKind, Timing, SkinTrack as Track, SkinValue as Value } from '@cytoid/notes'
 import { GRADES, NOTE_KINDS, TIMED_GRADES, TIMINGS } from '@cytoid/notes'
 import { GLYPHS } from '../src/glyphs'
 
@@ -18,13 +17,12 @@ const CLASSIC_TIMING_TEXT: Record<Timing, string> = {
   slow: 'LATE',
 }
 
+/** `EffectController.cs:252`: drag kinds use `ClearDragFx` and never show Early/Late. */
+const DRAG_FX_KINDS = new Set<NoteKind>(['drag-head', 'drag-child', 'click-drag-child'])
+
 const unit: Value = { input: 'unit' }
 const T = (track: string): Value => ({ track })
 const mul = (...multiply: Value[]): Value => ({ multiply })
-
-/** Lift feedback above the thin horizontal drop capsule so white text stays legible. */
-export const DROP_LIFT = -0.25
-export const DROP_STACK_SINK = 0.12
 
 function wordShape(text: string, H: Value, gapRatio: number, strokeRatio: number, color: Color): Shape {
   const glyphs = [...text].map(ch => GLYPHS[ch]!)
@@ -54,15 +52,20 @@ function wordShape(text: string, H: Value, gapRatio: number, strokeRatio: number
   return { type: 'group', children }
 }
 
+/** Empty feedback animation (Classic has no on-note judgement words). */
+function emptyFeedback(note: string): AnimationDraft {
+  return { note, layers: [] }
+}
+
 /**
  * Classic `ClearFx.prefab` `EarlyText` / `LateText` particle:
  * - white (`ring:50`), centered at note origin
  * - SizeModule: 0 → 1 over 0..0.43 with outQuad (`outSlope=2, inSlope=0`), then holds 1
  * - ColorModule alpha: 1.0 @ 0 → 0.251 @ 0.8 → 0 @ 1.0
  */
-function classicTiming(timing: Timing, stacked: boolean, lift?: Value): AnimationDraft {
+function classicTiming(timing: Timing): AnimationDraft {
   const text = CLASSIC_TIMING_TEXT[timing]
-  const H = mul(unit, stacked ? 0.068 : 0.105)
+  const H = mul(unit, 0.105)
   const tracks: Record<string, Track> = {
     scale: {
       keys: [
@@ -80,84 +83,30 @@ function classicTiming(timing: Timing, stacked: boolean, lift?: Value): Animatio
     },
   }
   return {
-    note: `Classic ClearFx ${text} indicator: white text scaling 0→1 (outQuad over 0..0.43) and fading 1→0.251→0.`,
+    note: `Classic ClearFx ${text} indicator: centered white text scaling 0→1 (outQuad over 0..0.43) and fading 1→0.251→0.`,
     tracks,
     properties: {
       opacity: T('alpha'),
-      transform: {
-        scale: T('scale'),
-        ...(lift ? { y: lift } : {}),
-      },
+      transform: { scale: T('scale') },
     },
-    layers: [wordShape(text, H, 0.34, stacked ? 0.22 : 0.19, 'ring:50')],
-  }
-}
-
-/** Classic-styled judgement text for the Skin Lab / player judgement toggle. */
-function classicJudgement(grade: Grade, lift?: Value): AnimationDraft {
-  const text = grade.toUpperCase()
-  const H = mul(unit, 0.095)
-  const miss = grade === 'miss'
-  const tracks: Record<string, Track> = {
-    scale: {
-      keys: [
-        { at: 0, value: 0.35 },
-        { at: 0.34, value: 1, ease: { type: 'outQuad' } },
-        { at: 1, value: 1 },
-      ],
-    },
-    alpha: {
-      keys: [
-        { at: 0, value: 1 },
-        { at: 0.55, value: 1 },
-        { at: 0.92, value: 0 },
-      ],
-    },
-  }
-  let color: Color = 'theme:400'
-  if (miss) {
-    tracks.ink = { keys: [{ at: 0, value: 'theme:400' }, { at: 1, value: '#FFFFFF' }], driver: 0.4 }
-    color = { track: 'ink' }
-  }
-  return {
-    note: `Classic-styled ${text} judgement label with crisp outQuad pop and clean fade.`,
-    tracks,
-    properties: {
-      opacity: T('alpha'),
-      transform: {
-        scale: T('scale'),
-        ...(lift ? { y: lift } : {}),
-      },
-    },
-    layers: [wordShape(text, H, 0.42, 0.18, color)],
+    layers: [wordShape(text, H, 0.34, 0.19, 'ring:50')],
   }
 }
 
 export function bindFeedback(builder: SkinBuilder): void {
-  const STACK_GAP = 0.135
-  const stackedBodies = Object.fromEntries(TIMINGS.map(value => [value, builder.animation(`classic-timing-stacked-body-${value}`, classicTiming(value, true))]))
-  const stackedAt = (id: string, value: Timing, yOffset: number) =>
-    builder.animation(id, {
-      layers: [{ source: { animation: stackedBodies[value]! }, properties: { transform: { y: mul(unit, yOffset) } } }],
-    })
-  const stacked = Object.fromEntries(TIMINGS.map(value => [value, stackedAt(`classic-timing-stacked-${value}`, value, STACK_GAP)]))
-  const stackedDrop = Object.fromEntries(TIMINGS.map(value => [value, stackedAt(`classic-timing-stacked-drop-${value}`, value, STACK_GAP + DROP_STACK_SINK)]))
+  const noJudgement = emptyFeedback('Classic Cytoid renders no floating judgement text (grade is conveyed by clear ripple color and speed).')
+  const noDragTiming = emptyFeedback('Classic ClearDragFx does not display Early/Late indicators on drag notes (`EffectController.cs:293`).')
 
   for (const kind of NOTE_KINDS) {
-    const isDrop = kind.startsWith('drop-')
-    const lift = isDrop ? mul(unit, DROP_LIFT) : undefined
-    const judgements = Object.fromEntries(
-      GRADES.map(grade => [grade, builder.bind(`${kind}:feedback:judgement:${grade}`, classicJudgement(grade, lift))]),
-    )
+    const isDrag = DRAG_FX_KINDS.has(kind)
+    for (const grade of GRADES)
+      builder.bind(`${kind}:feedback:judgement:${grade}`, noJudgement)
     for (const grade of TIMED_GRADES) {
       for (const value of TIMINGS) {
-        builder.bind(`${kind}:feedback:timing:${grade}:${value}`, classicTiming(value, false, lift))
-        builder.bind(`${kind}:feedback:combined:${grade}:${value}`, {
-          layers: [
-            { source: { animation: judgements[grade]! } },
-            { source: { animation: (isDrop ? stackedDrop : stacked)[value]! } },
-          ],
-        })
+        const timingAnim = isDrag ? noDragTiming : classicTiming(value)
+        builder.bind(`${kind}:feedback:timing:${grade}:${value}`, timingAnim)
+        // Classic has no judgement text, so combined renders the exact same Early/Late indicator alone.
+        builder.bind(`${kind}:feedback:combined:${grade}:${value}`, timingAnim)
       }
     }
   }

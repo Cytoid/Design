@@ -47,14 +47,17 @@ export function renderNote(kind: NoteKind, state: NoteState, ctx: DrawContext = 
  * gone in half the head's window. 0 = don't draw the body.
  */
 export function holdBodyAlpha(kind: NoteKind, state: NoteState, skin: NoteSkin = designs): number {
+  const d = skin[kind]
   switch (state.phase) {
     case 'enter':
     case 'holding':
       return 1
     case 'exit':
-      return exitAlpha(state.t, tokens.time.exit.holdBody)
+      // Classic skins (carrying an explicit `:miss` clip) keep the hold body
+      // solid until the miss threshold instead of fading early.
+      return d.miss ? 1 : exitAlpha(state.t, tokens.time.exit.holdBody)
     case 'miss': {
-      const since = missExitTime(skin[kind], state)
+      const since = missExitTime(d, state)
       return since == null ? 0 : exitAlpha(since, tokens.time.exit.holdBody)
     }
     default:
