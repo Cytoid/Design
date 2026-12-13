@@ -21,6 +21,7 @@
     "@cytoid/player": "workspace:*",
     "@cytoid/skin-classic": "workspace:*",
     "@cytoid/skin-flat": "workspace:*",
+    "@cytoid/skin-porcelain": "workspace:*",
     "@iconify-json/lucide": "^1.2.139",
     "@iconify-json/simple-icons": "^1.2.98",
     "@iconify-json/vscode-icons": "^1.2.84",
