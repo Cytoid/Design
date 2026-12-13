@@ -1,0 +1,37 @@
+{
+  "name": "@cytoid/skin-ink",
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Ink circles and vermilion seals",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./skin.json": "./src/ink.skin.json"
+  },
+  "files": [
+    "dist",
+    "src/ink.skin.json"
+  ],
+  "scripts": {
+    "build": "obuild",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepack": "pnpm build",
+    "gen-skin": "node --import tsx scripts/gen-skin.ts"
+  },
+  "dependencies": {
+    "@cytoid/notes": "workspace:*"
+  },
+  "devDependencies": {
+    "@cytoid/design-tools": "workspace:*",
+    "@types/node": "^24.12.4",
+    "obuild": "^0.4.35",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.6"
+  }
+}

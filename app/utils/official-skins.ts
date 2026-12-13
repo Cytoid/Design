@@ -1,6 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
+import { designs as inkDesigns, inkSkin } from '@cytoid/skin-ink'
 
 export interface OfficialSkinDefinition {
   id: string
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'ink',
+    name: 'Ink',
+    tagline: 'Ink circles and vermilion seals',
+    description: 'Tapered brush strokes sweep into place. Dry streaks run along the hold and ink droplets scatter on impact.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Ink', 'Calligraphy'],
+    status: 'available',
+    builtin: {
+      document: inkSkin,
+      compiled: inkDesigns,
     },
   },
 ]
