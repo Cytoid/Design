@@ -1,5 +1,6 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
+import { designs as eclipseDesigns, eclipseSkin } from '@cytoid/skin-eclipse'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 
 export interface OfficialSkinDefinition {
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'eclipse',
+    name: 'Eclipse',
+    tagline: 'Totality at the scanline',
+    description: 'A dark disc slides across a bright corona. A single glint marks Click, and the shadow opens into a ring of light on hit.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Eclipse', 'Light'],
+    status: 'available',
+    builtin: {
+      document: eclipseSkin,
+      compiled: eclipseDesigns,
     },
   },
 ]
