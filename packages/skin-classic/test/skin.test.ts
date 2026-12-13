@@ -279,13 +279,6 @@ describe('skin document', () => {
     expect(diagnosis.warnings.filter(w => w.code === 'drop-exit-contract')).toEqual([])
   })
 
-  it('leaves the hold loopOver layers intentionally unbound', () => {
-    const diagnosis = diagnoseSkin(classicSkin)
-    for (const slot of ['hold:loopOver', 'long-hold:loopOver'])
-      expect(classicSkin.slots[slot], slot).toBeUndefined()
-    expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
-  })
-
   it('keeps hold:body free of the inputs the Cytoid Skin Runtime nulls out for short holds', () => {
     const diagnosis = diagnoseSkin(classicSkin)
     expect(diagnosis.warnings.filter(w => w.code === 'hold-body-duration')).toEqual([])

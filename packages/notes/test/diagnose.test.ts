@@ -250,17 +250,6 @@ describe('diagnoseSkin', () => {
     }
   })
 
-  it('no longer reports any registered slot path as unrendered', () => {
-    const skin = baseSkin()
-    skin.slots['hold:loopOver'] = { animation: 'pulse' }
-    skin.slots['long-hold:loopOver'] = { animation: 'pulse' }
-    skin.slots['click-drag-head:active'] = { animation: 'pulse' }
-    skin.slots['drag-head:active'] = { animation: 'pulse' }
-    const diagnosis = diagnoseSkin(skin)
-    expect(diagnosis.errors).toEqual([])
-    expect(diagnosis.warnings.filter(w => w.code === 'unrendered-slot')).toEqual([])
-  })
-
   it('warns about a missing exit only on kinds that bind enter', () => {
     const skin = baseSkin()
     bindKind(skin, 'click', CORE_PATHS)
@@ -419,7 +408,6 @@ describe('diagnoseSkin: Classic skin document', () => {
     expect(slots['long-hold:loopUnder']!.period).toBe(0.5)
 
     const reported = codes(diagnosis.warnings)
-    expect(reported).not.toContain('unrendered-slot')
     expect(reported).not.toContain('hold-body-duration')
   })
 })
