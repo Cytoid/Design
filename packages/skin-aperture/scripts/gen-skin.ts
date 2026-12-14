@@ -37,10 +37,6 @@ function motion(...stops: [number, number][]): SkinTrack {
 
 const mul = (...multiply: SkinValue[]): SkinValue => ({ multiply })
 
-function ticks(count: number, y: number, fill: SkinColorBinding): Shape[] {
-  return around(count, i => ({ type: 'rect', x: -0.013, y, w: 0.026, h: i % 3 === 0 ? 0.108 : 0.059, fill }))
-}
-
 function iris(): Shape[] {
   // Adjacent vanes share a slanted edge from the pupil to the next outer vertex.
   return around(6, i => polygon([
@@ -56,11 +52,6 @@ function optics(kind: NoteKind): Shape[] {
   const hold = long || kind === 'hold'
   const head = kind.endsWith('head')
   const layers: Shape[] = [
-    // The hairline sight travels outside the fixed hit silhouette only during approach.
-    { type: 'group', opacity: track('sight'), transform: { scale: track('range') }, children: [
-      { type: 'circle', r: 1, stroke: 'theme:200', strokeWidth: 0.018 },
-      ...around(4, () => ({ type: 'arc', r: 0.935, start: -0.24, end: 0.24, stroke: white, strokeWidth: 0.026 })),
-    ] },
     { type: 'circle', r: 1.04, fill: ink, opacity: 0.92 },
     { type: 'circle', r: 0.81, fill: 'theme:800' },
     { type: 'group', transform: { rotate: track('turn') }, children: around(4, () => ({
@@ -69,7 +60,7 @@ function optics(kind: NoteKind): Shape[] {
       start: 0.095,
       end: Math.PI / 2 - 0.095,
       stroke: white,
-      strokeWidth: 0.138,
+      strokeWidth: 0.115,
       cap: 'butt',
     })) },
     ...around(4, () => ({
@@ -84,7 +75,6 @@ function optics(kind: NoteKind): Shape[] {
   if (hold) {
     layers.push(
       { type: 'circle', r: 0.65, stroke: 'theme:400', strokeWidth: 0.29 },
-      { type: 'group', transform: { rotate: track('dial') }, children: ticks(24, -0.786, 'theme:200') },
       { type: 'circle', r: 0.47, stroke: white, strokeWidth: 0.06, fill: ink },
       { type: 'group', transform: { scale: track('charge') }, children: [long
         ? polygon([[0, -0.35], [0.35, 0], [0, 0.35], [-0.35, 0]], white)
@@ -105,8 +95,7 @@ function optics(kind: NoteKind): Shape[] {
     else {
       layers.push(
         { type: 'circle', r: mul(track('pupil'), 0.81), fill: 'theme:200' },
-        { type: 'circle', r: mul(track('pupil'), 0.62), fill: white },
-        { type: 'group', transform: { rotate: track('turn') }, children: ticks(24, -0.80, ink) },
+        { type: 'circle', r: mul(track('pupil'), 0.54), fill: white },
       )
     }
   }
@@ -128,7 +117,6 @@ function silhouette(kind: NoteKind): Shape[] {
   if (kind === 'flick') {
     const diamond: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
     return [
-      { type: 'group', opacity: track('sight'), transform: { scale: track('range') }, children: [{ type: 'poly', closed: true, points: diamond.map(([x, y]) => ({ x, y })), stroke: 'theme:200', strokeWidth: 0.026 }] },
       polygon(diamond, ink, ink, 0.17),
       polygon(diamond, 'theme:500', white, 0.11),
       polygon([[0, -0.88], [0.88, 0], [0, 0.88]], 'theme:300'),
@@ -148,17 +136,23 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
   const rim: Shape = flick
     ? { type: 'poly', closed: true, points: [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }], stroke: 'theme:300', strokeWidth: 0.075 }
     : { type: 'circle', r: 0.88, stroke: 'theme:300', strokeWidth: 0.075 }
-  const release: Shape[] = hold
-    ? ticks(kind === 'hold' ? 12 : 24, -0.81, white)
-    : around(6, () => ({ type: 'arc', r: 0.72, start: 0.09, end: 0.65, stroke: 'theme:200', strokeWidth: 0.047 }))
+  // A single broken rim leaves the next note and its judgement readable.
+  const segments = hold ? 2 : perfect ? 4 : 6
+  const release = around(segments, () => ({
+    type: 'arc',
+    r: 0.88,
+    start: 0.14,
+    end: tau / segments - 0.14,
+    stroke: 'theme:300',
+    strokeWidth: hold ? 0.072 : 0.052,
+  }))
   return {
     tracks: {
-      fade: motion([0, 1], [0.19, 0.92], [0.87, 0]),
-      pupil: motion([0, 0.34], [0.13, 0.015]),
-      close: motion([0, 1], [0.1, 0.94], [0.32, 0]),
-      spread: motion([0, 0.85], [0.22, 1.39], [0.78, 1.63]),
-      flash: motion([0, 0.32], [0.08, 0.72], [0.24, 0]),
-      drift: ramp(0, 0.47),
+      fade: motion([0, 0.84], [0.16, 0.5], [0.46, 0]),
+      pupil: motion([0, 0.26], [0.1, 0.015]),
+      close: motion([0, 1], [0.18, 0]),
+      spread: motion([0, 0.85], [0.19, 1.11], [0.46, 1.23]),
+      flash: motion([0, 0.15], [0.05, 0.23], [0.15, 0]),
     },
     properties: { opacity: track('fade'), transform: { scale: radius } },
     layers: compact
@@ -177,11 +171,7 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
         : [
             { type: 'group', transform: { scale: track('close') }, children: iris() },
             { type: 'circle', r: track('flash'), fill: white },
-            { type: 'group', transform: { scale: track('spread'), rotate: track('drift') }, children: release },
-            { type: 'group', transform: { scale: track('spread') }, children: [
-              rim,
-              ...around(perfect ? 8 : 4, () => polygon([[-0.044, -0.94], [0, -1.21], [0.044, -0.94]], white)),
-            ] },
+            { type: 'group', transform: { scale: track('spread') }, children: flick ? [rim] : release },
           ],
   }
 }
@@ -197,7 +187,7 @@ function focusRail(long: boolean): AnimationDraft {
   const end = mul({ input: long ? 'bottom' : 'length' }, track('reveal'))
   const marks = [-1, 1].map((side): Shape => {
     const x = mul(width, side * 0.38)
-    return { type: 'line', x1: x, x2: x, y1: start, y2: end, stroke: white, strokeWidth: mul(width, 0.075), cap: 'butt', opacity: 0.74, dash: [mul({ input: 'dashPeriod' }, 0.1), mul({ input: 'dashPeriod' }, 0.9)] }
+    return { type: 'line', x1: x, x2: x, y1: start, y2: end, stroke: white, strokeWidth: mul(width, 0.075), cap: 'butt', opacity: 0.38, dash: [mul({ input: 'dashPeriod' }, 0.1), mul({ input: 'dashPeriod' }, 0.9)] }
   })
   return { ...body, layers: [...body.layers, ...marks] }
 }
@@ -213,12 +203,10 @@ export function buildSkin() {
       tracks: {
         fade: motion([0, 0], [0.29, 1]),
         grow: motion([0, 0.46], [0.58, 0.9], [0.85, 1]),
-        turn: motion([0, -0.83], [0.84, 0]),
-        dial: motion([0, 0.52], [0.92, 0]),
-        focus: motion([0, -1.31], [0.54, -1.53], [1, -1.04]),
-        range: motion([0.28, 1.04], [0.66, 1.64], [1, 1.01]),
-        sight: motion([0.28, 0], [0.63, 0.89], [0.92, 0.68], [1, 0]),
-        pupil: motion([0, 0.045], [0.47, 0.14], [0.82, 0.42], [1, 0.34]),
+        turn: motion([0, -0.52], [0.78, 0]),
+        dial: motion([0, 0.28], [0.8, 0]),
+        focus: motion([0, -1.22], [0.78, -1.04]),
+        pupil: motion([0, 0.045], [0.47, 0.14], [0.8, 0.29], [1, 0.26]),
         charge: motion([0.12, 0.25], [0.84, 1.13], [1, 1]),
       },
       properties: drop ? { transform: { scale: radius } } : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },
@@ -256,7 +244,7 @@ export function buildSkin() {
       skin.bind(`${kind}:loopUnder`, {
         tracks: { spin: ramp(0, tau / 6), pulse: motion([0, 1], [0.5, 1.09], [1, 1]) },
         properties: { transform: { scale: mul(radius, track('pulse')), rotate: track('spin') } },
-        layers: around(6, () => ({ type: 'arc', r: 1.07, start: 0, end: 0.79, stroke: 'theme:300', strokeWidth: 0.09 })),
+        layers: around(6, () => ({ type: 'arc', r: 1.07, start: 0, end: 0.79, stroke: 'theme:300', strokeWidth: 0.058, opacity: 0.65 })),
       }, { period: 0.86 })
       skin.bind(`${kind}:loopOver`, {
         tracks: { breathe: motion([0, 0.29], [0.5, 0.395], [1, 0.29]), dial: ramp(0, -tau / 4) },

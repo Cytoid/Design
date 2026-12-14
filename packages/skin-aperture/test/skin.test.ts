@@ -1,4 +1,4 @@
-import { diagnoseSkin, NOTE_KINDS, toSVGMarkup } from '@cytoid/notes'
+import { bounds, diagnoseSkin, NOTE_KINDS, toSVGMarkup } from '@cytoid/notes'
 import { expect, it } from 'vitest'
 import { createContext } from '../../skin-flat/src/render'
 import { buildSkin } from '../scripts/gen-skin'
@@ -44,4 +44,18 @@ it('keeps the drag heading responsive during the running bezel loop', () => {
   const draw = (heading: number, t: number) => toSVGMarkup(clip.draw(t, createContext('drag-head', { heading })))
   expect(draw(0, 0.2)).not.toBe(draw(0, 0))
   expect(draw(0, 0.2)).not.toBe(draw(Math.PI, 0.2))
+})
+
+it('keeps the approach and Perfect rim close to the Click footprint on dense charts', () => {
+  const ctx = createContext('click')
+  const { enter, clear } = designs.click
+  for (let i = 0; i <= 40; i++) {
+    const p = i / 40
+    for (const frame of [enter!.draw(p, ctx), clear.perfect!.draw(p * clear.perfect!.duration, ctx)]) {
+      const box = bounds(frame)
+      if (box)
+        expect(Math.max(...box.map(Math.abs))).toBeLessThan(ctx.size * 0.58)
+    }
+  }
+  expect(clear.perfect!.draw(0.2, ctx).opacity).toBe(0)
 })
