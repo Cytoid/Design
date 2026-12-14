@@ -1,4 +1,5 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
+import { designs as apertureDesigns, apertureSkin } from '@cytoid/skin-aperture'
 import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 
@@ -52,6 +53,20 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     builtin: {
       document: classicSkin,
       compiled: classicDesigns,
+    },
+  },
+  {
+    id: 'aperture',
+    name: 'Aperture',
+    tagline: 'Precision optics and mechanical shutters',
+    description: 'Six iris blades frame a clear focal point. Split bezels lock into place at the scanline, then a brief exposure sends light through the gaps.',
+    author: 'GPT 6.3 Astra',
+    badge: 'Experimental',
+    tags: ['Vector', 'Optics', 'Mechanical'],
+    status: 'available',
+    builtin: {
+      document: apertureSkin,
+      compiled: apertureDesigns,
     },
   },
 ]

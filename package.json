@@ -19,6 +19,7 @@
   "dependencies": {
     "@cytoid/notes": "workspace:*",
     "@cytoid/player": "workspace:*",
+    "@cytoid/skin-aperture": "workspace:*",
     "@cytoid/skin-classic": "workspace:*",
     "@cytoid/skin-flat": "workspace:*",
     "@iconify-json/lucide": "^1.2.139",
