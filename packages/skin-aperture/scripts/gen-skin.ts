@@ -37,14 +37,14 @@ function motion(...stops: [number, number][]): SkinTrack {
 
 const mul = (...multiply: SkinValue[]): SkinValue => ({ multiply })
 
-function iris(): Shape[] {
+function iris(release = false): Shape[] {
   // Adjacent vanes share a slanted edge from the pupil to the next outer vertex.
   return around(6, i => polygon([
     [0, mul(-1, track('pupil'))],
     [mul(0.866, track('pupil')), mul(-0.5, track('pupil'))],
     [0.658, 0.38],
     [0.658, -0.38],
-  ], (['theme:300', 'theme:400', 'theme:500'] as const)[i % 3], ink, 0.026))
+  ], (['theme:300', 'theme:400', 'theme:500'] as const)[i % 3], release ? ink : undefined, 0.026))
 }
 
 function optics(kind: NoteKind): Shape[] {
@@ -53,7 +53,7 @@ function optics(kind: NoteKind): Shape[] {
   const head = kind.endsWith('head')
   const layers: Shape[] = [
     { type: 'circle', r: 1.04, fill: ink, opacity: 0.92 },
-    { type: 'circle', r: 0.81, fill: 'theme:800' },
+    { type: 'circle', r: 0.8, fill: hold ? 'theme:800' : 'theme:400' },
     { type: 'group', transform: { rotate: track('turn') }, children: around(4, () => ({
       type: 'arc',
       r: 0.931,
@@ -75,29 +75,28 @@ function optics(kind: NoteKind): Shape[] {
   if (hold) {
     layers.push(
       { type: 'circle', r: 0.65, stroke: 'theme:400', strokeWidth: 0.29 },
-      { type: 'circle', r: 0.47, stroke: white, strokeWidth: 0.06, fill: ink },
+      { type: 'circle', r: 0.49, fill: ink },
       { type: 'group', transform: { scale: track('charge') }, children: [long
         ? polygon([[0, -0.35], [0.35, 0], [0, 0.35], [-0.35, 0]], white)
         : { type: 'circle', r: 0.285, fill: white }] },
     )
     if (long)
-      layers.push(...around(12, () => ({ type: 'rect', x: -0.026, y: -0.79, w: 0.052, h: 0.16, fill: ink })))
+      layers.push(...around(4, () => ({ type: 'rect', x: -0.028, y: -0.79, w: 0.056, h: 0.1, fill: ink, opacity: 0.55 })))
+  }
+  else if (head) {
+    if (kind === 'click-drag-head')
+      layers.push({ type: 'circle', r: 0.68, stroke: white, strokeWidth: 0.06 })
+    layers.push({ type: 'group', transform: { rotate: { input: 'heading' } }, children: [
+      polygon([[0, -0.6], [0.46, 0.43], [0, 0.24], [-0.46, 0.43]], white, ink, 0.055),
+    ] })
   }
   else {
-    layers.push({ type: 'group', transform: { rotate: track('dial') }, children: iris() })
-    if (head) {
-      if (kind === 'click-drag-head')
-        layers.push({ type: 'circle', r: 0.68, stroke: white, strokeWidth: 0.06 })
-      layers.push({ type: 'group', transform: { rotate: { input: 'heading' } }, children: [
-        polygon([[0, -0.6], [0.46, 0.43], [0, 0.24], [-0.46, 0.43]], white, ink, 0.065),
-      ] })
-    }
-    else {
-      layers.push(
-        { type: 'circle', r: mul(track('pupil'), 0.81), fill: 'theme:200' },
-        { type: 'circle', r: mul(track('pupil'), 0.54), fill: white },
-      )
-    }
+    // Keep the disk continuous underneath the translucent blades.
+    layers.push(
+      { type: 'group', opacity: 0.37, transform: { rotate: track('dial') }, children: iris() },
+      { type: 'circle', r: track('pupil'), fill: 'theme:200' },
+      { type: 'circle', r: mul(track('pupil'), 0.56), fill: white },
+    )
   }
   return layers
 }
@@ -118,10 +117,8 @@ function silhouette(kind: NoteKind): Shape[] {
     const diamond: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
     return [
       polygon(diamond, ink, ink, 0.17),
-      polygon(diamond, 'theme:500', white, 0.11),
-      polygon([[0, -0.88], [0.88, 0], [0, 0.88]], 'theme:300'),
-      polygon([[0, -0.38], [0.38, 0], [0, 0.38], [-0.38, 0]], ink, white, 0.06),
-      { type: 'group', transform: { scale: track('charge') }, children: [polygon([[0, -0.24], [0.24, 0], [0, 0.24], [-0.24, 0]], white)] },
+      polygon(diamond, 'theme:400', white, 0.11),
+      { type: 'group', transform: { scale: track('charge') }, children: [polygon([[0, -0.33], [0.33, 0], [0, 0.33], [-0.33, 0]], white)] },
       ...around(2, () => polygon([[0.81, -0.45], [1.32, 0], [0.81, 0.45], [1.04, 0]], white, ink, 0.035)),
     ]
   }
@@ -169,7 +166,7 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
             ],
           }))
         : [
-            { type: 'group', transform: { scale: track('close') }, children: iris() },
+            { type: 'group', transform: { scale: track('close') }, children: iris(true) },
             { type: 'circle', r: track('flash'), fill: white },
             { type: 'group', transform: { scale: track('spread') }, children: flick ? [rim] : release },
           ],
@@ -199,6 +196,7 @@ export function buildSkin() {
   })
   for (const kind of NOTE_KINDS) {
     const drop = kind.startsWith('drop')
+    const timedRing = kind === 'click' || kind.endsWith('head') || kind === 'hold' || kind === 'long-hold'
     const enter = skin.bind(`${kind}:enter`, {
       tracks: {
         fade: motion([0, 0], [0.29, 1]),
@@ -206,11 +204,21 @@ export function buildSkin() {
         turn: motion([0, -0.52], [0.78, 0]),
         dial: motion([0, 0.28], [0.8, 0]),
         focus: motion([0, -1.22], [0.78, -1.04]),
-        pupil: motion([0, 0.045], [0.47, 0.14], [0.8, 0.29], [1, 0.26]),
+        pupil: motion([0, 0.03], [0.48, 0.07], [0.74, 0.21], [1, 0.46]),
+        ...(timedRing && {
+          // Independent of the growing body so the distance closes at a constant rate.
+          approach: { keys: [{ at: 0.64, value: 1.52 }, { at: 1, value: 1.04 }] },
+          visibility: motion([0.64, 0], [0.75, 0.44], [0.96, 0.44], [1, 0]),
+        }),
         charge: motion([0.12, 0.25], [0.84, 1.13], [1, 1]),
       },
-      properties: drop ? { transform: { scale: radius } } : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },
-      layers: silhouette(kind),
+      properties: drop ? { transform: { scale: radius } } : { opacity: track('fade'), transform: { scale: timedRing ? radius : mul(radius, track('grow')) } },
+      layers: timedRing
+        ? [
+            { type: 'circle', r: track('approach'), stroke: 'theme:200', strokeWidth: 0.019, opacity: track('visibility'), when: { from: 0.64, until: 1 } },
+            { type: 'group', transform: { scale: track('grow') }, children: silhouette(kind) },
+          ]
+        : silhouette(kind),
     }, drop ? { period: 0 } : {})
     const pose = { source: { animation: enter, sample: { from: 1, to: 1 } } }
     skin.bind(`${kind}:exit`, {

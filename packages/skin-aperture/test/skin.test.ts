@@ -46,16 +46,31 @@ it('keeps the drag heading responsive during the running bezel loop', () => {
   expect(draw(0, 0.2)).not.toBe(draw(Math.PI, 0.2))
 })
 
-it('keeps the approach and Perfect rim close to the Click footprint on dense charts', () => {
-  const ctx = createContext('click')
-  const { enter, clear } = designs.click
-  for (let i = 0; i <= 40; i++) {
-    const p = i / 40
-    for (const frame of [enter!.draw(p, ctx), clear.perfect!.draw(p * clear.perfect!.duration, ctx)]) {
-      const box = bounds(frame)
-      if (box)
-        expect(Math.max(...box.map(Math.abs))).toBeLessThan(ctx.size * 0.58)
-    }
+it.each(['click', 'hold', 'long-hold', 'drag-head', 'click-drag-head'] as const)('contracts one timing ring onto the %s bezel', (kind) => {
+  const ctx = createContext(kind)
+  const extent = (p: number) => {
+    const box = bounds(designs[kind].enter!.draw(p, ctx))!
+    return Math.max(...box.map(Math.abs)) / (ctx.size / 2)
   }
-  expect(clear.perfect!.draw(0.2, ctx).opacity).toBe(0)
+  expect(extent(0.6)).toBeLessThan(1.16)
+  let previous = extent(0.66)
+  expect(previous).toBeGreaterThan(1.4)
+  expect(previous).toBeLessThan(1.54)
+  for (let i = 67; i <= 100; i++) {
+    const current = extent(i / 100)
+    expect(current).toBeLessThan(previous)
+    previous = current
+  }
+  expect(previous).toBeCloseTo(1.04)
+})
+
+it('keeps the Perfect rim close to the Click footprint on dense charts', () => {
+  const ctx = createContext('click')
+  const effect = designs.click.clear.perfect!
+  for (let i = 0; i <= 40; i++) {
+    const box = bounds(effect.draw(i / 40 * effect.duration, ctx))
+    if (box)
+      expect(Math.max(...box.map(Math.abs))).toBeLessThan(ctx.size * 0.58)
+  }
+  expect(effect.draw(0.2, ctx).opacity).toBe(0)
 })
