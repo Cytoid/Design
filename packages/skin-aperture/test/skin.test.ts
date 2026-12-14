@@ -27,3 +27,21 @@ it.each(NOTE_KINDS)('renders %s in both scan directions', (kind) => {
     }
   }
 })
+
+it.each(['hold', 'long-hold'] as const)('%s keeps moving on both sides of the pressed head', (kind) => {
+  const ctx = createContext(kind)
+  const { loopUnder, loopOver } = designs[kind].hold!
+  for (const layer of [loopUnder!, loopOver!]) {
+    const frame = (seconds: number) => toSVGMarkup(layer.draw(seconds, ctx))
+    expect(layer.duration).toBeGreaterThan(0)
+    expect(frame(layer.duration / 2)).not.toBe(frame(0))
+    expect(frame(layer.duration)).toBe(frame(0))
+  }
+})
+
+it('keeps the drag heading responsive during the running bezel loop', () => {
+  const clip = designs['drag-head'].active!
+  const draw = (heading: number, t: number) => toSVGMarkup(clip.draw(t, createContext('drag-head', { heading })))
+  expect(draw(0, 0.2)).not.toBe(draw(0, 0))
+  expect(draw(0, 0.2)).not.toBe(draw(Math.PI, 0.2))
+})
