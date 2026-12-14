@@ -93,7 +93,7 @@ function optics(kind: NoteKind): Shape[] {
   else {
     // Keep the disk continuous underneath the translucent blades.
     layers.push(
-      { type: 'group', opacity: 0.37, transform: { rotate: track('dial') }, children: iris() },
+      { type: 'group', opacity: 0.49, transform: { rotate: track('dial') }, children: iris() },
       { type: 'circle', r: track('pupil'), fill: 'theme:200' },
       { type: 'circle', r: mul(track('pupil'), 0.56), fill: white },
     )
@@ -204,7 +204,7 @@ export function buildSkin() {
         turn: motion([0, -0.52], [0.78, 0]),
         dial: motion([0, 0.28], [0.8, 0]),
         focus: motion([0, -1.22], [0.78, -1.04]),
-        pupil: motion([0, 0.03], [0.48, 0.07], [0.74, 0.21], [1, 0.46]),
+        pupil: motion([0, 0.03], [0.48, 0.07], [0.74, 0.21], [1, 0.65]),
         ...(timedRing && {
           // Independent of the growing body so the distance closes at a constant rate.
           approach: { keys: [{ at: 0.64, value: 1.52 }, { at: 1, value: 1.04 }] },
