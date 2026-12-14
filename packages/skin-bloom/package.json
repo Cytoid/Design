@@ -1,0 +1,37 @@
+{
+  "name": "@cytoid/skin-bloom",
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Petals opening on the beat",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./skin.json": "./src/bloom.skin.json"
+  },
+  "files": [
+    "dist",
+    "src/bloom.skin.json"
+  ],
+  "scripts": {
+    "build": "obuild",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepack": "pnpm build",
+    "gen-skin": "node --import tsx scripts/gen-skin.ts"
+  },
+  "dependencies": {
+    "@cytoid/notes": "workspace:*"
+  },
+  "devDependencies": {
+    "@cytoid/design-tools": "workspace:*",
+    "@types/node": "^24.12.4",
+    "obuild": "^0.4.35",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.6"
+  }
+}
