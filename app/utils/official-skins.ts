@@ -59,7 +59,7 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
     id: 'bloom',
     name: 'Bloom',
     tagline: 'Petals opening on the beat',
-    description: 'Five petals open around a pollen center. Leafy vines connect drag notes, while petals drift away on each successful hit.',
+    description: 'Tap cherry blossoms, sustain sunflowers and double-layered lotuses, and follow leafy vines between notes.',
     author: 'GPT 6.3 Astra',
     badge: 'Experimental',
     tags: ['Vector', 'Flowers', 'Garden'],

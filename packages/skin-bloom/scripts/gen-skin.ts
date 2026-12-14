@@ -16,20 +16,29 @@ const radius: SkinValue = { input: 'R' }
 const track = (track: string): SkinValue => ({ track })
 function ramp(from: number, to: number, end = 1): SkinTrack {
   return {
-    keys: [{ at: 0, value: from }, { at: end, value: to }],
+    keys: [
+      { at: 0, value: from },
+      { at: end, value: to },
+    ],
   }
 }
 function around(count: number, shape: (index: number) => Shape): Shape[] {
   return Array.from({ length: count }, (_, i) => ({
     type: 'group',
-    transform: { rotate: i * tau / count },
+    transform: { rotate: (i * tau) / count },
     children: [shape(i)],
   }))
 }
 
 // Local coordinates are fractions of the visible note radius.
 function polygon(points: number[][], fill: SkinColorBinding, stroke?: SkinColorBinding, strokeWidth = 0.04): Shape {
-  return { type: 'poly', points: points.map(([x, y]) => ({ x, y })), closed: true, fill, ...(stroke ? { stroke, strokeWidth, join: 'round' } : {}) }
+  return {
+    type: 'poly',
+    points: points.map(([x, y]) => ({ x, y })),
+    closed: true,
+    fill,
+    ...(stroke ? { stroke, strokeWidth, join: 'round' } : {}),
+  }
 }
 const input = (input: SkinInput): SkinValue => ({ input })
 const mul = (...multiply: SkinValue[]): SkinValue => ({ multiply })
@@ -37,10 +46,64 @@ const unit = input('unit')
 const dot = (r: number, fill: SkinColorBinding, cx = 0, cy = 0): Shape => ({ type: 'circle', r, fill, cx, cy })
 
 function arrow(kind: NoteKind): Shape {
-  return { type: 'group', transform: { rotate: input('heading') }, children: [
-    polygon([[0, -0.69], [0.52, 0.48], [0, 0.23], [-0.52, 0.48]], white, ink, 0.065),
-    ...(kind === 'click-drag-head' ? [dot(0.112, white, 0, 0.47)] : []),
-  ] }
+  return {
+    type: 'group',
+    transform: { rotate: input('heading') },
+    children: [
+      polygon(
+        [
+          [0, -0.69],
+          [0.52, 0.48],
+          [0, 0.23],
+          [-0.52, 0.48],
+        ],
+        white,
+        ink,
+        0.065,
+      ),
+      ...(kind === 'click-drag-head' ? [dot(0.112, white, 0, 0.47)] : []),
+    ],
+  }
+}
+
+// Flatten quadratic curves at build time so every renderer uses the same
+// contour for the live note and for its falling petals.
+function blade(...segments: [number, number, number, number][]) {
+  let x = 0
+  let y = 0
+  const points = [[0, 0]]
+  for (const [cx, cy, endX, endY] of segments) {
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6
+      const u = 1 - t
+      const sample = (a: number, b: number, c: number) => Number((u * u * a + 2 * u * t * b + t * t * c).toFixed(5))
+      points.push([sample(x, cx, endX), sample(y, cy, endY)])
+    }
+    x = endX
+    y = endY
+  }
+  return points
+}
+
+const leaf = blade([-0.54, -0.3, 0.06, -1.06], [0.57, -0.26, 0, 0])
+const lotus = blade([-0.56, -0.48, 0, -1.05], [0.56, -0.48, 0, 0])
+const outlines: Record<NoteKind, number[][]> = {
+  'click': blade([-0.69, -0.8, -0.16, -1.01], [-0.08, -1.03, 0, -0.87], [0.08, -1.03, 0.16, -1.01], [0.69, -0.8, 0, 0]),
+  'hold': blade([-0.32, -0.72, 0.075, -1.06], [0.24, -0.82, 0, 0]),
+  'long-hold': lotus,
+  'drag-head': leaf,
+  'drag-child': leaf,
+  'click-drag-head': blade(
+    [-0.55, -0.3, -0.3, -0.78],
+    [-0.24, -1.05, -0.04, -0.96],
+    [0.18, -1.18, 0.29, -0.93],
+    [0.63, -0.86, 0.41, -0.58],
+    [0.3, -0.26, 0, 0],
+  ),
+  'click-drag-child': blade([-0.49, -1.04, 0, -1.04], [0.49, -1.04, 0, 0]),
+  'flick': blade([-0.54, -0.28, -0.47, -0.86], [-0.41, -1.31, 0.14, -1.05], [0.65, -0.74, 0, 0]),
+  'drop-click': blade([-0.38, -0.98, -0.1, -1.07], [0.17, -1.05, 0.14, -0.71], [0.06, -0.24, 0, 0]),
+  'drop-drag': blade([-0.31, -0.64, 0.17, -1.11], [0.23, -0.31, 0, 0]),
 }
 
 // Both hold types paint outward from the head. Clip the completed strip
@@ -60,17 +123,38 @@ function rail(long: boolean, chain = false): AnimationDraft {
     cap: 'butt',
     ...(dashes.length ? { dash: dashes.map(n => mul(unit, n)) } : {}),
   })
-  if (chain)
-    return { layers: [line(0, 0.084, ink), line(0, 0.052, stem), line(-0.01, 0.016, 'theme:100', [0.14, 0.04])] }
+  // Sprout from fixed points, so clipping reveals the leaves without
+  // sliding them along the stem as progress changes.
+  const sprouts = Array.from({ length: chain ? 2 : 4 }, (_, i): Shape => {
+    const side = i % 2 ? 1 : -1
+    const y: SkinValue = { add: [top, mul(span, (i + 0.5) / (chain ? 2 : 4))] }
+    return {
+      type: 'group',
+      transform: { y, rotate: side * 1.13, scale: mul(unit, chain ? 0.098 : 0.21) },
+      children: [polygon(long ? lotus : leaf, chain ? stem : 'theme:300', 'theme:100', 0.058)],
+    }
+  })
+  if (chain) {
+    return {
+      layers: [line(0, 0.084, ink), line(0, 0.052, stem), line(-0.01, 0.016, 'theme:100', [0.14, 0.04]), ...sprouts],
+    }
+  }
   const p = input('progress')
   return {
-    properties: { opacity: input('appear'), ...(long ? { transform: { scaleX: { lerp: { from: 1, to: 0.12, progress: input('collapse') } } } } : {}) },
+    properties: {
+      opacity: input('appear'),
+      ...(long ? { transform: { scaleX: { lerp: { from: 1, to: 0.12, progress: input('collapse') } } } } : {}),
+    },
     layers: [
       line(0, 0.22, ink),
       line(0, 0.17, stem),
       line(-0.054, 0.025, 'theme:200', [0.14, 0.15]),
       line(0.054, 0.025, 'theme:200', [0.045, 0.078]),
-      { type: 'group', clip: { type: 'rect', x: mul(unit, -0.2), y: mul(top, p), w: mul(unit, 0.4), h: mul(span, p) }, children: [line(0, 0.17, 'theme:400'), line(0, 0.064, white, [0.063, 0.063])] },
+      {
+        type: 'group',
+        clip: { type: 'rect', x: mul(unit, -0.27), y: mul(top, p), w: mul(unit, 0.54), h: mul(span, p) },
+        children: [line(0, 0.17, 'theme:400'), line(0, 0.064, white, [0.063, 0.063]), ...sprouts],
+      },
     ],
   }
 }
@@ -84,38 +168,69 @@ function label(word: string, y: number, size: number, color: SkinColorBinding): 
   let x = -half
   const strokes: Shape[] = []
   for (const glyph of letters) {
-    glyph.strokes.forEach((path, i) => strokes.push({
-      type: 'poly',
-      points: path.map(([a, b]) => ({ x: x + a, y: b - 0.5 })),
-      closed: glyph.closed?.[i] ?? false,
-      stroke: color,
-      strokeWidth: 0.165,
-      cap: 'round',
-      join: 'round',
-    }))
+    glyph.strokes.forEach((path, i) =>
+      strokes.push({
+        type: 'poly',
+        points: path.map(([a, b]) => ({ x: x + a, y: b - 0.5 })),
+        closed: glyph.closed?.[i] ?? false,
+        stroke: color,
+        strokeWidth: 0.165,
+        cap: 'round',
+        join: 'round',
+      }),
+    )
     x += glyph.w + advance
   }
   return {
-    tracks: { show: { keys: [{ at: 0, value: 0 }, { at: 0.1, value: 1 }, { at: 0.62, value: 1 }, { at: 0.93, value: 0 }] }, open: ramp(0.64, 1, 0.15) },
-    properties: { opacity: track('show'), transform: { scale: mul(unit, size), y: mul(unit, y), scaleX: track('open') } },
-    layers: [...banner(half + 0.46, color), ...strokes],
+    tracks: {
+      ...(word === 'MISS' ? { fall: ramp(-0.32, 0.45) } : {}),
+      show: {
+        keys: [
+          { at: 0, value: 0 },
+          { at: 0.1, value: 1 },
+          { at: 0.62, value: 1 },
+          { at: 0.93, value: 0 },
+        ],
+      },
+      open: ramp(0.64, 1, 0.15),
+    },
+    properties: {
+      opacity: track('show'),
+      transform: { scale: mul(unit, size), y: mul(unit, y), scaleX: track('open') },
+    },
+    layers: [...banner(half + 0.46, color, word), ...strokes],
   }
 }
 
 function feedback(skin: SkinBuilder) {
   for (const drop of [false, true]) {
-    const stacked = Object.fromEntries(TIMINGS.map(t => [t, skin.animation(`stack-${t}${drop ? '-drop' : ''}`, label(t.toUpperCase(), drop ? 0.28 : 0.19, 0.071, t === 'fast' ? '#FFB682' : '#97E5FF'))]))
+    const stacked = Object.fromEntries(
+      TIMINGS.map(t => [
+        t,
+        skin.animation(
+          `stack-${t}${drop ? '-drop' : ''}`,
+          label(t.toUpperCase(), drop ? 0.28 : 0.19, 0.071, t === 'fast' ? '#FFB682' : '#97E5FF'),
+        ),
+      ]),
+    )
     for (const kind of NOTE_KINDS) {
       if (kind.startsWith('drop') !== drop)
         continue
       const y = drop ? -0.28 : 0
-      const judgement = Object.fromEntries(GRADES.map(grade => [grade, skin.bind(`${kind}:feedback:judgement:${grade}`, label(grade.toUpperCase(), y, 0.104, 'theme:200'))]))
+      const judgement = Object.fromEntries(
+        GRADES.map(grade => [
+          grade,
+          skin.bind(`${kind}:feedback:judgement:${grade}`, label(grade.toUpperCase(), y, 0.104, 'theme:200')),
+        ]),
+      )
       for (const grade of TIMED_GRADES) {
         for (const timing of TIMINGS) {
           const text = timing.toUpperCase()
           const color = timing === 'fast' ? '#FFB682' : '#97E5FF'
           skin.bind(`${kind}:feedback:timing:${grade}:${timing}`, label(text, y, 0.097, color))
-          skin.bind(`${kind}:feedback:combined:${grade}:${timing}`, { layers: [{ source: { animation: judgement[grade]! } }, { source: { animation: stacked[timing]! } }] })
+          skin.bind(`${kind}:feedback:combined:${grade}:${timing}`, {
+            layers: [{ source: { animation: judgement[grade]! } }, { source: { animation: stacked[timing]! } }],
+          })
         }
       }
     }
@@ -124,70 +239,218 @@ function feedback(skin: SkinBuilder) {
 
 const pollen = '#FFCE56'
 
-function banner(w: number, color: SkinColorBinding): Shape[] {
-  return [{ type: 'rect', x: -w - 0.3, y: -0.83, w: 2 * w + 0.6, h: 1.66, rx: 0.81, fill: ink, stroke: color, strokeWidth: 0.044 }, ...around(2, () => ({ type: 'group', transform: { x: w + 0.22 }, children: [
-    polygon([[0, 0], [0.18, -0.51], [0.83, -0.71], [0.58, -0.18]], stem),
-    dot(0.21, pollen),
-  ] }))]
-}
-
-function petal(fill: SkinColorBinding): Shape {
-  return polygon([[0, -0.06], [-0.24, -0.36], [-0.34, -0.67], [-0.29, -0.88], [-0.14, -1], [0, -0.92], [0.14, -1], [0.29, -0.88], [0.34, -0.67], [0.24, -0.36]], fill, white, 0.055)
+function banner(w: number, color: SkinColorBinding, word: string): Shape[] {
+  const badge: Shape[] = [
+    {
+      type: 'rect',
+      x: -w - 0.3,
+      y: -0.83,
+      w: 2 * w + 0.6,
+      h: 1.66,
+      rx: 0.81,
+      fill: ink,
+      stroke: color,
+      strokeWidth: 0.044,
+    },
+  ]
+  const mark = (side: number, children: Shape[]): Shape => ({
+    type: 'group',
+    transform: { x: side * (w + 0.21), scaleX: side },
+    children,
+  })
+  if (word === 'MISS') {
+    return [
+      ...badge,
+      mark(1, [
+        {
+          type: 'group',
+          transform: { rotate: 2.36, scale: 0.85, y: track('fall') },
+          children: [polygon(leaf, '#C78B54')],
+        },
+      ]),
+    ]
+  }
+  const ornament: Shape[] = []
+  if (word === 'PERFECT') {
+    ornament.push(
+      ...around(5, () => ({ type: 'group', transform: { scale: 0.54 }, children: [polygon(outlines.click, color)] })),
+      dot(0.18, pollen),
+    )
+  }
+  else if (word === 'GOOD') {
+    ornament.push({
+      type: 'group',
+      transform: { rotate: 0.85, scale: 0.74 },
+      children: [polygon(lotus, color, stem, 0.1)],
+    })
+  }
+  else {
+    ornament.push(
+      { type: 'group', transform: { rotate: 0.96, scale: 0.92 }, children: [polygon(leaf, stem)] },
+      dot(0.17, pollen),
+    )
+  }
+  return [...badge, mark(1, ornament), mark(-1, ornament)]
 }
 
 function halo(): Shape[] {
-  return around(6, () => polygon([[-0.24, -0.83], [-0.15, -1.07], [0.15, -1.21], [0.13, -0.98], [0, -0.85]], stem, 'theme:100', 0.036))
+  return around(4, () => ({
+    type: 'group',
+    transform: { y: -0.86, rotate: 0.93, scale: 0.45 },
+    children: [polygon(leaf, stem, 'theme:100', 0.07)],
+  }))
 }
 
 function silhouette(kind: NoteKind): Shape[] {
-  if (kind.startsWith('drop')) {
-    return [
-      ...around(2, () => polygon([[0, 0], [0.4, -0.18], [1, -0.1], [0.64, 0.14], [0.26, 0.13]], 'theme:400', white, 0.042)),
-      dot(0.21, ink),
-      dot(0.155, kind === 'drop-click' ? pollen : white),
-    ]
+  const shape = outlines[kind]
+  const petals = (count: number, inner = false) =>
+    around(count, (i) => {
+      const width = inner || (kind === 'hold' && i % 2) ? track('unfold') : track('open')
+      const fill = inner ? 'theme:200' : kind === 'long-hold' ? 'theme:600' : i % 2 ? 'theme:400' : 'theme:500'
+      const vein = polygon(
+        [
+          [-0.078, -0.26],
+          [0, -0.77],
+          [0.078, -0.26],
+        ],
+        inner ? 'theme:400' : 'theme:200',
+      )
+      return {
+        type: 'group',
+        transform: { scaleX: width, scaleY: inner ? width : 1 },
+        children: [
+          polygon(shape, fill, white, inner ? 0.052 : 0.043),
+          ...(kind === 'hold' || kind.endsWith('child') ? [] : [vein]),
+        ],
+      }
+    })
+  const mirror = (draw: (side: number) => Shape) => [-1, 1].map(draw)
+  switch (kind) {
+    case 'click':
+      return [...petals(5), dot(0.31, ink), dot(0.245, pollen), ...around(5, () => dot(0.043, white, 0, -0.36))]
+    case 'hold':
+      return [
+        ...petals(14),
+        dot(0.575, white),
+        dot(0.525, 'theme:800'),
+        ...around(12, () => dot(0.063, 'theme:400', 0, -0.405)),
+        dot(0.245, pollen),
+      ]
+    case 'long-hold':
+      return [
+        ...petals(6),
+        { type: 'group', transform: { rotate: tau / 12, scale: 0.73 }, children: petals(6, true) },
+        dot(0.32, ink),
+        ...around(4, () => dot(0.103, pollen, 0, -0.16)),
+      ]
+    case 'click-drag-head':
+      return [
+        { type: 'group', transform: { rotate: track('twist') }, children: petals(5) },
+        dot(0.57, 'theme:700'),
+        arrow(kind),
+      ]
+    case 'drag-head':
+      return [
+        {
+          type: 'group',
+          transform: { rotate: input('heading') },
+          children: mirror(side => ({
+            type: 'group',
+            transform: { rotate: mul(side, track('spread')), scaleX: mul(side, 1.5) },
+            children: [polygon(leaf, 'theme:400', white, 0.055)],
+          })),
+        },
+        dot(0.56, 'theme:700'),
+        arrow(kind),
+      ]
+    case 'drag-child':
+      return [{ type: 'group', transform: { rotate: 1.04, scaleX: 1.6 }, children: petals(2) }, dot(0.41, ink), dot(0.29, pollen)]
+    case 'click-drag-child':
+      return [...around(7, () => polygon(shape, white, 'theme:600', 0.048)), dot(0.44, ink), dot(0.33, 'theme:400')]
+    case 'flick':
+      return [
+        ...mirror(side => ({
+          type: 'group',
+          transform: { scaleX: side },
+          children: [
+            { type: 'group', transform: { rotate: track('wing') }, children: [polygon(shape, 'theme:400', white)] },
+            {
+              type: 'group',
+              transform: { rotate: 2.41, scale: 0.8 },
+              children: [polygon(shape, 'theme:600', white, 0.05)],
+            },
+            polygon(
+              [
+                [0.72, -0.34],
+                [1.42, 0],
+                [0.72, 0.34],
+                [0.91, 0],
+              ],
+              white,
+              ink,
+              0.052,
+            ),
+          ],
+        })),
+        polygon(
+          [
+            [-0.71, 0],
+            [0, -0.34],
+            [0.71, 0],
+            [0, 0.34],
+          ],
+          pollen,
+          ink,
+          0.075,
+        ),
+      ]
+    case 'drop-click':
+    case 'drop-drag':
+      return [
+        ...mirror(side => ({
+          type: 'group',
+          transform: { scaleX: side, rotate: (side * Math.PI) / 2 },
+          children: [polygon(shape, 'theme:400', white, 0.046)],
+        })),
+        dot(0.215, ink),
+        dot(0.15, kind === 'drop-click' ? pollen : white),
+      ]
   }
-  const child = kind.endsWith('child')
-  const flick = kind === 'flick'
-  const held = kind.endsWith('hold')
-  const count = child ? 4 : held ? 8 : flick ? 4 : 5
-  const layers: Shape[] = [dot(0.84, ink)]
-  if (flick)
-    layers.push(...around(2, () => polygon([[0.5, -0.48], [1.39, 0], [0.5, 0.48], [0.87, 0]], white, ink, 0.06)))
-  layers.push(...around(count, i => ({ type: 'group', transform: { scaleX: track('open') }, children: [
-    petal(i % 2 ? 'theme:400' : 'theme:500'),
-    polygon([[-0.11, -0.41], [0, -0.84], [0.11, -0.41], [0, -0.2]], 'theme:200'),
-  ] })))
-  if (kind.endsWith('head')) {
-    layers.push(dot(0.53, 'theme:700'), arrow(kind))
-  }
-  else if (held) {
-    layers.push(dot(0.56, white), dot(0.49, 'theme:800'))
-    if (kind === 'hold')
-      layers.push(dot(0.28, pollen))
-    else layers.push(...around(4, () => dot(0.148, pollen, 0, -0.25)))
-  }
-  else if (flick) {
-    layers.push(polygon([[-0.59, 0], [0, -0.29], [0.59, 0], [0, 0.29]], pollen, ink, 0.066))
-  }
-  else {
-    layers.push(dot(0.36, ink), dot(0.28, kind === 'click-drag-child' ? white : pollen))
-  }
-  return layers
 }
 
-function burst(drop: boolean, perfect: boolean): AnimationDraft {
+function burst(kind: NoteKind, perfect: boolean): AnimationDraft {
   return {
-    tracks: { fade: ramp(1, 0, 0.9), fly: ramp(-0.42, -1.58, 0.73), turn: ramp(0, 2.8), wilt: ramp(0.51, 0.06, 0.82) },
-    properties: { opacity: track('fade'), transform: { scale: radius, scaleY: drop ? 0.16 : 1 } },
-    layers: around(perfect ? 8 : 5, i => ({ type: 'group', transform: { y: track('fly'), rotate: track('turn'), scale: track('wilt') }, children: [
-      petal(i % 2 ? 'theme:300' : 'theme:500'),
-      dot(0.123, pollen, 0.55, -0.53),
-    ] })),
+    tracks: {
+      water: ramp(0.65, 1.84),
+      fade: ramp(1, 0, 0.9),
+      fly: ramp(-0.42, -1.58, 0.73),
+      turn: ramp(0, 2.8),
+      wilt: ramp(0.51, 0.06, 0.82),
+    },
+    properties: { opacity: track('fade'), transform: { scale: radius, scaleY: kind.startsWith('drop') ? 0.24 : 1 } },
+    layers: [
+      ...(kind === 'long-hold'
+        ? [{ type: 'circle' as const, r: track('water'), stroke: 'theme:200' as const, strokeWidth: 0.05 }]
+        : []),
+      ...around(perfect ? 8 : 5, i => ({
+        type: 'group',
+        transform: { y: track('fly'), rotate: track('turn'), scale: track('wilt') },
+        children: [
+          polygon(outlines[kind], i % 2 ? 'theme:300' : 'theme:500', white, 0.044),
+          dot(kind === 'hold' ? 0.22 : 0.108, pollen, 0.55, -0.53),
+        ],
+      })),
+    ],
   }
 }
 
-const breath: SkinTrack = { keys: [{ at: 0, value: 1 }, { at: 0.5, value: 1.09 }, { at: 1, value: 1 }] }
+const breath: SkinTrack = {
+  keys: [
+    { at: 0, value: 1 },
+    { at: 0.5, value: 1.09 },
+    { at: 1, value: 1 },
+  ],
+}
 
 export function buildSkin() {
   const skin = new SkinBuilder('bloom', 'Bloom', {
@@ -196,42 +459,111 @@ export function buildSkin() {
   })
   for (const kind of NOTE_KINDS) {
     const drop = kind.startsWith('drop')
-    const enter = skin.bind(`${kind}:enter`, {
-      tracks: { fade: ramp(0, 1, 0.29), grow: ramp(0.52, 1, 0.88), open: { keys: [{ at: 0, value: 0.15 }, { at: 0.7, value: 0.88 }, { at: 0.94, value: 1 }] } },
-      properties: drop ? { transform: { scale: radius } } : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },
-      layers: silhouette(kind),
-    }, drop ? { period: 0 } : {})
+    const enter = skin.bind(
+      `${kind}:enter`,
+      {
+        tracks: drop
+          ? {
+              sway: {
+                keys: [
+                  { at: 0, value: 0 },
+                  { at: 0.25, value: 0.058 },
+                  { at: 0.75, value: -0.058 },
+                  { at: 1, value: 0 },
+                ],
+              },
+            }
+          : {
+              fade: ramp(0, 1, 0.29),
+              unfold: {
+                keys: [
+                  { at: 0, value: 0.11 },
+                  { at: 0.38, value: 0.16 },
+                  { at: 0.97, value: 1 },
+                ],
+              },
+              twist: ramp(-0.63, 0, 0.88),
+              spread: ramp(0.28, 1.13, 0.9),
+              wing: ramp(0.45, 1.04, 0.84),
+              grow: ramp(0.52, 1, 0.88),
+              open: {
+                keys: [
+                  { at: 0, value: 0.15 },
+                  { at: 0.7, value: 0.88 },
+                  { at: 0.94, value: 1 },
+                ],
+              },
+            },
+        properties: drop
+          ? { transform: { scale: radius, rotate: track('sway') } }
+          : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },
+        layers: silhouette(kind),
+      },
+      drop ? { period: 1.2 } : {},
+    )
     const pose = { source: { animation: enter, sample: { from: 1, to: 1 } } }
     skin.bind(`${kind}:exit`, {
-      tracks: { fade: ramp(1, 0), release: ramp(1, drop ? 1 : 1.16) },
+      tracks: { fade: ramp(1, 0), release: ramp(1, drop ? 1 : 0.69) },
       isolate: true,
       properties: { opacity: track('fade'), transform: { scale: track('release') } },
-      layers: [pose],
+      layers: [drop ? pose : { source: { animation: enter, sample: { from: 1, to: 0.36 } } }],
     })
     for (const grade of ['perfect', 'great', 'good', 'bad'])
-      skin.bind(`${kind}:clear:${grade}`, burst(drop, grade === 'perfect'))
+      skin.bind(`${kind}:clear:${grade}`, burst(kind, grade === 'perfect'))
     if (kind.endsWith('head')) {
-      skin.bind(`${kind}:active`, { tracks: { pulse: breath }, layers: [pose, { type: 'group', transform: { scale: mul(radius, track('pulse')) }, children: halo() }] })
+      skin.bind(`${kind}:active`, {
+        tracks: { pulse: breath },
+        layers: [pose, { type: 'group', transform: { scale: mul(radius, track('pulse')) }, children: halo() }],
+      })
       skin.bind(`${kind}:chainLink`, rail(false, true), { period: 0 })
     }
     if (kind === 'hold' || kind === 'long-hold') {
       skin.bind(`${kind}:body`, rail(kind === 'long-hold'))
-      skin.bind(`${kind}:press`, { tracks: { lock: ramp(1, 0.87) }, properties: { transform: { scale: track('lock') } }, layers: [pose] })
+      skin.bind(`${kind}:press`, {
+        tracks: { lock: ramp(1, 0.87) },
+        properties: { transform: { scale: track('lock') } },
+        layers: [pose],
+      })
       skin.bind(`${kind}:loopUnder`, {
-        tracks: { spin: ramp(0, tau / 6) },
+        tracks: { spin: ramp(0, tau / 4) },
         properties: { transform: { scale: radius, rotate: track('spin') } },
         layers: halo(),
       })
       skin.bind(`${kind}:loopOver`, {
         tracks: { pulse: breath },
         properties: { transform: { scale: mul(radius, track('pulse')) } },
-        layers: [...around(6, () => dot(0.052, pollen, 0, -0.69))],
+        layers:
+          kind === 'hold'
+            ? around(12, () => dot(0.045, pollen, 0, -0.4))
+            : around(6, () => ({
+                type: 'group',
+                transform: { y: -0.33, scale: 0.24 },
+                children: [polygon(lotus, 'theme:100')],
+              })),
       })
       skin.bind(`${kind}:progress`, {
         tracks: { sweep: ramp(0, tau) },
         layers: [
           { type: 'circle', r: { input: 'progressR' }, stroke: ink, strokeWidth: { input: 'progressW' } },
-          { type: 'arc', r: { input: 'progressR' }, start: 0, end: track('sweep'), stroke: 'theme:200', strokeWidth: { input: 'progressW' }, cap: 'round', when: { from: 0 } },
+          ...around(12, i => ({
+            type: 'group',
+            when: { from: (i + 1) / 12 },
+            transform: {
+              y: mul(-1, kind === 'hold' ? 0.352 : 1.38, radius),
+              scale: mul(radius, kind === 'hold' ? 0.06 : 0.21),
+            },
+            children: kind === 'hold' ? [dot(1, white)] : [polygon(lotus, white)],
+          })),
+          {
+            type: 'arc',
+            r: { input: 'progressR' },
+            start: 0,
+            end: track('sweep'),
+            stroke: 'theme:200',
+            strokeWidth: { input: 'progressW' },
+            cap: 'round',
+            when: { from: 0 },
+          },
         ],
       })
     }

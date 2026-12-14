@@ -48,3 +48,26 @@ it.each(NOTE_KINDS)('keeps timing readable alongside the grade for %s', (kind) =
   expect(fast).not.toBe(toSVGMarkup(combined.slow!.draw(t, ctx)))
   expect(fast.length).toBeGreaterThan(toSVGMarkup(feedback.judgement.great!.draw(t, ctx)).length)
 })
+
+it('uses distinct outlines for the main flowers and carries each petal into its burst', () => {
+  const petals = new Set<string>()
+  for (const kind of ['click', 'hold', 'long-hold', 'flick', 'click-drag-head', 'click-drag-child', 'drag-child', 'drop-click', 'drop-drag'] as const) {
+    const ctx = createContext(kind)
+    const hit = toSVGMarkup(designs[kind].enter!.draw(1, ctx))
+    const clear = designs[kind].clear.perfect!
+    const burst = toSVGMarkup(clear.draw(clear.duration * 0.2, ctx))
+    const contour = burst.match(/<polygon [^>]*points="([^"]+)"/)?.[1]
+    expect(contour).toBeTruthy()
+    expect(hit).toContain(`points="${contour}"`)
+    expect(petals.has(contour!)).toBe(false)
+    petals.add(contour!)
+  }
+})
+
+it.each(['drop-click', 'drop-drag'] as const)('loops the %s sway without moving the target', (kind) => {
+  const ctx = createContext(kind)
+  const clip = designs[kind].enter!
+  const frame = (t: number) => toSVGMarkup(clip.draw(t * clip.duration, ctx))
+  expect(frame(0)).toBe(frame(1))
+  expect(frame(0.25)).not.toBe(frame(0.75))
+})
