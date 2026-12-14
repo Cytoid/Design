@@ -1,3 +1,4 @@
+import type { SceneNode } from '@cytoid/notes'
 import { bounds, diagnoseSkin, NOTE_KINDS, toSVGMarkup } from '@cytoid/notes'
 import { expect, it } from 'vitest'
 import { createContext } from '../../skin-flat/src/render'
@@ -75,25 +76,65 @@ it('keeps the Perfect rim close to the Click footprint on dense charts', () => {
   expect(effect.draw(0.2, ctx).opacity).toBe(0)
 })
 
-it('opens six blades about fixed hinges with Flat’s uninterrupted quadratic rise', () => {
+function polygons(node: SceneNode): [number, number][][] {
+  if (node.type === 'group')
+    return node.children.flatMap(polygons)
+  return node.type === 'poly' ? [node.points] : []
+}
+
+it('keeps the six Click seams tangent during the quadratic rise', () => {
   const ctx = createContext('click')
-  function blades(node: import('@cytoid/notes').SceneNode): [number, number][][] {
-    if (node.type === 'group')
-      return node.children.flatMap(blades)
-    return node.type === 'poly' ? [node.points] : []
-  }
-  const sample = (p: number) => blades(designs.click.enter!.draw(p, ctx))
+  const sample = (p: number) => polygons(designs.click.enter!.draw(p, ctx))
+    .filter(points => points.length === 4 && points[3]![1] === -0.79)
   const initial = sample(0.42)
   expect(initial).toHaveLength(6)
-  for (let i = 0; i <= 32; i++) {
-    const t = i / 32
+  for (let i = 0; i <= 64; i++) {
+    const t = i / 64
     const frame = sample(0.42 + 0.52 * t)
-    const [a, b, , hinge] = frame[0]!
-    expect(hinge).toEqual(initial[0]![3])
-    expect(Math.hypot(...a!)).toBeCloseTo(0.65 * (0.36 + 0.64 * t * t), 3)
-    // The inner edge, extended back, must still pass through its hinge.
-    const cross = (a![0] - hinge![0]) * (b![1] - hinge![1]) - (a![1] - hinge![1]) * (b![0] - hinge![0])
-    expect(Math.abs(cross)).toBeLessThan(0.0005)
+    const radius = 0.65 * (0.36 + 0.64 * t * t)
+    expect(frame).toHaveLength(6)
+    for (const [j, points] of frame.entries()) {
+      // A tangent at T is perpendicular to the radius from the origin to T.
+      for (const k of [0, 1]) {
+        const [x, y] = points[k]!
+        const hinge = points[3 - k]!
+        expect(hinge).toEqual(initial[j]![3 - k])
+        expect(Math.hypot(x, y)).toBeCloseTo(radius, 3)
+        expect(Math.abs(x * (hinge[0] - x) + y * (hinge[1] - y))).toBeLessThan(0.0002)
+      }
+    }
   }
   expect(sample(0.94)).toEqual(sample(1))
+})
+
+it('aligns the Flick timing corners with the square bezel while leaving the sides open', () => {
+  const ctx = createContext('flick')
+  const frame = (p: number) => polygons(designs.flick.enter!.draw(p, ctx))
+  for (const p of [0.75, 0.9, 0.97]) {
+    const corners = frame(p).slice(0, 4)
+    const extent = 1.04 + (1 - p) * 0.48 / 0.36
+    for (const points of corners) {
+      expect(points).toHaveLength(4)
+      expect(points[0]![1]).toBeCloseTo(-extent)
+      expect(points[3]![0]).toBeCloseTo(extent)
+    }
+  }
+  expect(frame(1)[0]).toHaveLength(8)
+})
+
+it('keeps Flick angular through approach, hit and release', () => {
+  const ctx = createContext('flick')
+  const { enter, clear } = designs.flick
+  for (const p of [0.42, 0.72, 0.86, 1]) {
+    const scene = enter!.draw(p, ctx)
+    const blades = polygons(scene).filter(points => points.length === 6)
+    expect(blades).toHaveLength(4)
+    for (const points of blades) {
+      const r = points[1]![0]
+      expect(points[0]).toEqual([0, -r])
+      expect(points[2]![0] - points[2]![1]).toBeCloseTo(r)
+    }
+    expect(toSVGMarkup(scene)).not.toContain('<circle')
+    expect(toSVGMarkup(clear.perfect!.draw(p * 0.1, ctx))).not.toContain('<circle')
+  }
 })

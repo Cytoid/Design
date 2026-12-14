@@ -40,42 +40,66 @@ const mul = (...multiply: SkinValue[]): SkinValue => ({ multiply })
 const openRadius = 0.65
 const hingeRadius = 0.79
 
-// Each exposed seam runs from a fixed hinge through two adjacent corners
-// of the aperture. Their chord is tangent to a circle of radius r*cos(30°).
-// Sample the intersection by opening radius, so closing retraces the same path.
+// For a hinge H=(0,-h), the contact T must satisfy T·(H-T)=0
+// and |T|=r. Only the square root needs a sampled track.
 function bladeTracks(): Record<string, SkinTrack> {
-  const coordinate = (offset: number, axis: (angle: number) => number): SkinTrack => ({
-    driver: track('pupil'),
-    keys: Array.from({ length: 33 }, (_, i) => {
-      const r = openRadius * i / 32
-      const angle = offset - Math.asin(r * Math.cos(tau / 12) / hingeRadius)
-      return { at: r, value: Number((r * axis(angle)).toFixed(7)) }
-    }),
-  })
   return {
-    ax: coordinate(-tau / 12, Math.cos),
-    ay: coordinate(-tau / 12, Math.sin),
-    bx: coordinate(tau / 12, Math.cos),
-    by: coordinate(tau / 12, Math.sin),
+    tangentX: {
+      driver: track('pupil'),
+      keys: Array.from({ length: 65 }, (_, i) => {
+        const r = openRadius * i / 64
+        return { at: r, value: Number((r * Math.sqrt(1 - (r / hingeRadius) ** 2)).toFixed(8)) }
+      }),
+    },
   }
 }
 
 function iris(release = false): Shape[] {
+  const x = track('tangentX')
+  const y = mul(-1 / hingeRadius, track('pupil'), track('pupil'))
+  const sin60 = 0.8660254037844386
+  // Rotate the contact and its hinge together to share the next blade's seam.
   return around(6, i => polygon([
-    [track('ax'), track('ay')],
-    [track('bx'), track('by')],
-    [Number((hingeRadius * Math.cos(tau / 12)).toFixed(7)), -hingeRadius / 2],
+    [x, y],
+    [{ add: [mul(0.5, x), mul(-sin60, y)] }, { add: [mul(sin60, x), mul(0.5, y)] }],
+    [hingeRadius * sin60, -hingeRadius / 2],
     [0, -hingeRadius],
   ], (['theme:300', 'theme:400', 'theme:500'] as const)[i % 3], release ? ink : undefined, 0.026))
 }
 
-function optics(kind: NoteKind): Shape[] {
-  const long = kind === 'long-hold'
-  const hold = long || kind === 'hold'
-  const head = kind.endsWith('head')
-  const layers: Shape[] = [
+function wings(fill: SkinColorBinding, outline?: SkinColorBinding): Shape[] {
+  return around(2, () => ({
+    type: 'group',
+    transform: { x: track('slide') },
+    children: [polygon([[-0.19, -0.41], [0.22, 0], [-0.19, 0.41], [-0.06, 0]], fill, outline, 0.055)],
+  }))
+}
+
+// Leave space along the horizontal axis for the moving chevrons.
+function corners(r: SkinValue, stroke: SkinColorBinding, strokeWidth: number): Shape[] {
+  return around(4, i => ({
+    type: 'poly',
+    points: [
+      { x: mul(i % 2 ? 0.49 : 0.105, r), y: mul(-1, r) },
+      { x: mul(0.74, r), y: mul(-1, r) },
+      { x: r, y: mul(-0.74, r) },
+      { x: r, y: mul(i % 2 ? -0.105 : -0.49, r) },
+    ],
+    stroke,
+    strokeWidth,
+    cap: 'butt',
+  }))
+}
+
+function bezel(flick: boolean): Shape[] {
+  if (flick) {
+    return [
+      polygon([[-0.77, -1.04], [0.77, -1.04], [1.04, -0.77], [1.04, 0.77], [0.77, 1.04], [-0.77, 1.04], [-1.04, 0.77], [-1.04, -0.77]], ink),
+      ...corners(0.931, white, 0.115),
+    ]
+  }
+  return [
     { type: 'circle', r: 1.04, fill: ink, opacity: 0.92 },
-    { type: 'circle', r: 0.8, fill: hold ? 'theme:800' : 'theme:400' },
     { type: 'group', transform: { rotate: track('turn') }, children: around(4, () => ({
       type: 'arc',
       r: 0.931,
@@ -85,7 +109,58 @@ function optics(kind: NoteKind): Shape[] {
       strokeWidth: 0.115,
       cap: 'butt',
     })) },
-    ...around(4, () => ({
+  ]
+}
+
+function approachFrame(kind: NoteKind): Shape {
+  const r = track('approach')
+  return {
+    type: 'group',
+    opacity: track('visibility'),
+    when: { from: 0.64, until: 1 },
+    children: kind === 'flick'
+      ? corners(r, 'theme:200', 0.019)
+      : [
+          { type: 'circle', r, stroke: 'theme:200', strokeWidth: 0.019 },
+        ],
+  }
+}
+
+function diamond(r: SkinValue, fill: SkinColorBinding): Shape {
+  const neg = mul(-1, r)
+  return polygon([[0, neg], [r, 0], [0, r], [neg, 0]], fill)
+}
+
+function flickFace(): Shape[] {
+  const r = track('pupil')
+  const neg = mul(-1, r)
+  const contact: SkinValue = { add: [0.8, neg] }
+  return [
+    polygon([[-0.6, -0.8], [0.6, -0.8], [0.8, -0.6], [0.8, 0.6], [0.6, 0.8], [-0.6, 0.8], [-0.8, 0.6], [-0.8, -0.6]], 'theme:400'),
+    // Extend each side of the growing diamond to the next edge of the housing.
+    { type: 'group', opacity: 0.49, children: around(4, i => polygon([
+      [0, neg],
+      [r, 0],
+      [0.8, contact],
+      [0.8, -0.6],
+      [0.6, -0.8],
+      [contact, -0.8],
+    ], i % 2 ? 'theme:300' : 'theme:500')) },
+    { type: 'group', opacity: track('light'), children: [
+      diamond(r, 'theme:200'),
+      diamond(mul(r, 0.56), white),
+    ] },
+  ]
+}
+
+function optics(kind: NoteKind): Shape[] {
+  const long = kind === 'long-hold'
+  const hold = long || kind === 'hold'
+  const head = kind.endsWith('head')
+  const flick = kind === 'flick'
+  const layers: Shape[] = [
+    ...bezel(flick),
+    ...around(flick ? 2 : 4, () => ({
       type: 'rect',
       x: -0.045,
       y: track('focus'),
@@ -94,6 +169,10 @@ function optics(kind: NoteKind): Shape[] {
       fill: 'theme:200',
     })),
   ]
+  if (flick) {
+    return [...layers, ...flickFace(), ...wings(white, ink)]
+  }
+  layers.push({ type: 'circle', r: 0.8, fill: hold ? 'theme:800' : 'theme:400' })
   if (hold) {
     layers.push(
       { type: 'circle', r: 0.65, stroke: 'theme:400', strokeWidth: 0.29 },
@@ -116,6 +195,8 @@ function optics(kind: NoteKind): Shape[] {
     // Keep the disk continuous underneath the translucent blades.
     layers.push(
       { type: 'group', opacity: 0.49, children: iris() },
+      // Hide the chord joining adjacent contacts even before the core lights up.
+      { type: 'circle', r: track('pupil'), fill: 'theme:400' },
       { type: 'group', opacity: track('light'), children: [
         { type: 'circle', r: track('pupil'), fill: 'theme:200' },
         { type: 'circle', r: mul(track('pupil'), 0.56), fill: white },
@@ -137,15 +218,6 @@ function silhouette(kind: NoteKind): Shape[] {
   }
   if (kind.endsWith('child'))
     return [{ type: 'circle', r: 0.92, fill: 'theme:400', stroke: ink, strokeWidth: 0.16 }, { type: 'circle', r: 0.51, fill: kind === 'click-drag-child' ? white : ink, stroke: white, strokeWidth: 0.22 }]
-  if (kind === 'flick') {
-    const diamond: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
-    return [
-      polygon(diamond, ink, ink, 0.17),
-      polygon(diamond, 'theme:400', white, 0.11),
-      { type: 'group', transform: { scale: track('charge') }, children: [polygon([[0, -0.33], [0.33, 0], [0, 0.33], [-0.33, 0]], white)] },
-      ...around(2, () => polygon([[0.81, -0.45], [1.32, 0], [0.81, 0.45], [1.04, 0]], white, ink, 0.035)),
-    ]
-  }
   return optics(kind)
 }
 
@@ -154,9 +226,7 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
   const compact = kind.endsWith('child')
   const flick = kind === 'flick'
   const hold = kind === 'hold' || kind === 'long-hold'
-  const rim: Shape = flick
-    ? { type: 'poly', closed: true, points: [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }], stroke: 'theme:300', strokeWidth: 0.075 }
-    : { type: 'circle', r: 0.88, stroke: 'theme:300', strokeWidth: 0.075 }
+  const rim: Shape = { type: 'circle', r: 0.88, stroke: 'theme:300', strokeWidth: 0.075 }
   // A single broken rim leaves the next note and its judgement readable.
   const segments = hold ? 2 : perfect ? 4 : 6
   const release = around(segments, () => ({
@@ -170,8 +240,9 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
   return {
     tracks: {
       fade: motion([0, 0.84], [0.16, 0.5], [0.46, 0]),
-      pupil: motion([0, kind === 'click' ? openRadius : 0.26], [0.1, 0.015]),
-      ...(!compact && !drop && bladeTracks()),
+      pupil: motion([0, kind === 'click' || flick ? openRadius : 0.26], [0.1, 0.015]),
+      ...(!compact && !drop && !flick && bladeTracks()),
+      ...(flick && { slide: motion([0, 1.14], [0.34, 1.39]) }),
       close: motion([0, 1], [0.18, 0]),
       spread: motion([0, 0.85], [0.19, 1.11], [0.46, 1.23]),
       flash: motion([0, 0.15], [0.05, 0.23], [0.15, 0]),
@@ -191,9 +262,10 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
             ],
           }))
         : [
-            { type: 'group', transform: { scale: track('close') }, children: iris(true) },
-            { type: 'circle', r: track('flash'), fill: white },
-            { type: 'group', transform: { scale: track('spread') }, children: flick ? [rim] : release },
+            { type: 'group', transform: { scale: track('close') }, children: flick ? [diamond(track('pupil'), 'theme:300')] : iris(true) },
+            flick ? diamond(track('flash'), white) : { type: 'circle', r: track('flash'), fill: white },
+            { type: 'group', transform: { scale: track('spread') }, children: flick ? corners(0.88, 'theme:300', 0.052) : release },
+            ...(flick ? wings('theme:200') : []),
           ],
   }
 }
@@ -221,19 +293,21 @@ export function buildSkin() {
   })
   for (const kind of NOTE_KINDS) {
     const drop = kind.startsWith('drop')
-    const timedRing = kind === 'click' || kind.endsWith('head') || kind === 'hold' || kind === 'long-hold'
+    const lens = kind === 'click' || kind === 'flick'
+    const timedRing = lens || kind.endsWith('head') || kind === 'hold' || kind === 'long-hold'
     const enter = skin.bind(`${kind}:enter`, {
       tracks: {
         fade: motion([0, 0], [0.29, 1]),
-        grow: kind === 'click' ? motion([0, 0.46], [0.85, 1]) : motion([0, 0.46], [0.58, 0.9], [0.85, 1]),
+        grow: lens ? motion([0, 0.46], [0.85, 1]) : motion([0, 0.46], [0.58, 0.9], [0.85, 1]),
         turn: motion([0, -0.52], [0.78, 0]),
         focus: motion([0, -1.22], [0.78, -1.04]),
-        ...(kind === 'click' && {
+        ...(kind === 'flick' && { slide: motion([0, 1.02], [0.77, 1.14]) }),
+        ...(lens && {
           // Flat Click's coreG and split windows. The final 6% holds the
           // fully open pose while the independent timing ring lands.
           pupil: { keys: [{ at: 0.42, value: openRadius * 0.36 }, { at: 0.94, value: openRadius, ease: { type: 'inQuad' } }] },
           light: { keys: [{ at: 0.4, value: 0 }, { at: 0.85, value: 1, ease: { type: 'outQuad' } }] },
-          ...bladeTracks(),
+          ...(kind === 'click' && bladeTracks()),
         }),
         ...(timedRing && {
           // Independent of the growing body so the distance closes at a constant rate.
@@ -245,7 +319,7 @@ export function buildSkin() {
       properties: drop ? { transform: { scale: radius } } : { opacity: track('fade'), transform: { scale: timedRing ? radius : mul(radius, track('grow')) } },
       layers: timedRing
         ? [
-            { type: 'circle', r: track('approach'), stroke: 'theme:200', strokeWidth: 0.019, opacity: track('visibility'), when: { from: 0.64, until: 1 } },
+            approachFrame(kind),
             { type: 'group', transform: { scale: track('grow') }, children: silhouette(kind) },
           ]
         : silhouette(kind),
