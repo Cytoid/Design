@@ -74,3 +74,26 @@ it('keeps the Perfect rim close to the Click footprint on dense charts', () => {
   }
   expect(effect.draw(0.2, ctx).opacity).toBe(0)
 })
+
+it('opens six blades about fixed hinges with Flat’s uninterrupted quadratic rise', () => {
+  const ctx = createContext('click')
+  function blades(node: import('@cytoid/notes').SceneNode): [number, number][][] {
+    if (node.type === 'group')
+      return node.children.flatMap(blades)
+    return node.type === 'poly' ? [node.points] : []
+  }
+  const sample = (p: number) => blades(designs.click.enter!.draw(p, ctx))
+  const initial = sample(0.42)
+  expect(initial).toHaveLength(6)
+  for (let i = 0; i <= 32; i++) {
+    const t = i / 32
+    const frame = sample(0.42 + 0.52 * t)
+    const [a, b, , hinge] = frame[0]!
+    expect(hinge).toEqual(initial[0]![3])
+    expect(Math.hypot(...a!)).toBeCloseTo(0.65 * (0.36 + 0.64 * t * t), 3)
+    // The inner edge, extended back, must still pass through its hinge.
+    const cross = (a![0] - hinge![0]) * (b![1] - hinge![1]) - (a![1] - hinge![1]) * (b![0] - hinge![0])
+    expect(Math.abs(cross)).toBeLessThan(0.0005)
+  }
+  expect(sample(0.94)).toEqual(sample(1))
+})

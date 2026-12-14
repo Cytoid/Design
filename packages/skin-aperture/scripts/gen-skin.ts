@@ -37,13 +37,35 @@ function motion(...stops: [number, number][]): SkinTrack {
 
 const mul = (...multiply: SkinValue[]): SkinValue => ({ multiply })
 
+const openRadius = 0.65
+const hingeRadius = 0.79
+
+// Each exposed seam runs from a fixed hinge through two adjacent corners
+// of the aperture. Their chord is tangent to a circle of radius r*cos(30°).
+// Sample the intersection by opening radius, so closing retraces the same path.
+function bladeTracks(): Record<string, SkinTrack> {
+  const coordinate = (offset: number, axis: (angle: number) => number): SkinTrack => ({
+    driver: track('pupil'),
+    keys: Array.from({ length: 33 }, (_, i) => {
+      const r = openRadius * i / 32
+      const angle = offset - Math.asin(r * Math.cos(tau / 12) / hingeRadius)
+      return { at: r, value: Number((r * axis(angle)).toFixed(7)) }
+    }),
+  })
+  return {
+    ax: coordinate(-tau / 12, Math.cos),
+    ay: coordinate(-tau / 12, Math.sin),
+    bx: coordinate(tau / 12, Math.cos),
+    by: coordinate(tau / 12, Math.sin),
+  }
+}
+
 function iris(release = false): Shape[] {
-  // Adjacent vanes share a slanted edge from the pupil to the next outer vertex.
   return around(6, i => polygon([
-    [0, mul(-1, track('pupil'))],
-    [mul(0.866, track('pupil')), mul(-0.5, track('pupil'))],
-    [0.658, 0.38],
-    [0.658, -0.38],
+    [track('ax'), track('ay')],
+    [track('bx'), track('by')],
+    [Number((hingeRadius * Math.cos(tau / 12)).toFixed(7)), -hingeRadius / 2],
+    [0, -hingeRadius],
   ], (['theme:300', 'theme:400', 'theme:500'] as const)[i % 3], release ? ink : undefined, 0.026))
 }
 
@@ -93,9 +115,11 @@ function optics(kind: NoteKind): Shape[] {
   else {
     // Keep the disk continuous underneath the translucent blades.
     layers.push(
-      { type: 'group', opacity: 0.49, transform: { rotate: track('dial') }, children: iris() },
-      { type: 'circle', r: track('pupil'), fill: 'theme:200' },
-      { type: 'circle', r: mul(track('pupil'), 0.56), fill: white },
+      { type: 'group', opacity: 0.49, children: iris() },
+      { type: 'group', opacity: track('light'), children: [
+        { type: 'circle', r: track('pupil'), fill: 'theme:200' },
+        { type: 'circle', r: mul(track('pupil'), 0.56), fill: white },
+      ] },
     )
   }
   return layers
@@ -146,7 +170,8 @@ function exposure(kind: NoteKind, perfect: boolean): AnimationDraft {
   return {
     tracks: {
       fade: motion([0, 0.84], [0.16, 0.5], [0.46, 0]),
-      pupil: motion([0, 0.26], [0.1, 0.015]),
+      pupil: motion([0, kind === 'click' ? openRadius : 0.26], [0.1, 0.015]),
+      ...(!compact && !drop && bladeTracks()),
       close: motion([0, 1], [0.18, 0]),
       spread: motion([0, 0.85], [0.19, 1.11], [0.46, 1.23]),
       flash: motion([0, 0.15], [0.05, 0.23], [0.15, 0]),
@@ -200,11 +225,16 @@ export function buildSkin() {
     const enter = skin.bind(`${kind}:enter`, {
       tracks: {
         fade: motion([0, 0], [0.29, 1]),
-        grow: motion([0, 0.46], [0.58, 0.9], [0.85, 1]),
+        grow: kind === 'click' ? motion([0, 0.46], [0.85, 1]) : motion([0, 0.46], [0.58, 0.9], [0.85, 1]),
         turn: motion([0, -0.52], [0.78, 0]),
-        dial: motion([0, 0.28], [0.8, 0]),
         focus: motion([0, -1.22], [0.78, -1.04]),
-        pupil: motion([0, 0.03], [0.48, 0.07], [0.74, 0.21], [1, 0.65]),
+        ...(kind === 'click' && {
+          // Flat Click's coreG and split windows. The final 6% holds the
+          // fully open pose while the independent timing ring lands.
+          pupil: { keys: [{ at: 0.42, value: openRadius * 0.36 }, { at: 0.94, value: openRadius, ease: { type: 'inQuad' } }] },
+          light: { keys: [{ at: 0.4, value: 0 }, { at: 0.85, value: 1, ease: { type: 'outQuad' } }] },
+          ...bladeTracks(),
+        }),
         ...(timedRing && {
           // Independent of the growing body so the distance closes at a constant rate.
           approach: { keys: [{ at: 0.64, value: 1.52 }, { at: 1, value: 1.04 }] },
