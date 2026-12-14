@@ -64,12 +64,14 @@ it('uses distinct outlines for the main flowers and carries each petal into its 
   }
 })
 
-it.each(['drop-click', 'drop-drag'] as const)('loops the %s sway without moving the target', (kind) => {
+it.each(['drop-click', 'drop-drag'] as const)('keeps %s horizontal and still throughout the fall', (kind) => {
   const ctx = createContext(kind)
   const clip = designs[kind].enter!
-  const frame = (t: number) => toSVGMarkup(clip.draw(t * clip.duration, ctx))
-  expect(frame(0)).toBe(frame(1))
-  expect(frame(0.25)).not.toBe(frame(0.75))
+  const frame = (t: number) => toSVGMarkup(clip.draw(t, ctx))
+  expect(clip.duration).toBe(0)
+  expect(frame(0)).toContain('<rect')
+  expect(frame(0)).toBe(frame(0.75))
+  expect(frame(0).match(/<rect /g)).toHaveLength(kind === 'drop-click' ? 3 : 2)
 })
 
 it.each(NOTE_KINDS.filter(kind => !kind.startsWith('drop')))('opens %s early and holds the final pose through judgement', (kind) => {

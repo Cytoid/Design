@@ -413,16 +413,23 @@ function silhouette(kind: NoteKind): Shape[] {
         ),
       ]
     case 'drop-click':
-    case 'drop-drag':
+    case 'drop-drag': {
+      // Preserve the classic bar proportions. Keep the botanical detail
+      // inside the caps so the entire edge stays level with the scanline.
+      const click = kind === 'drop-click'
+      const h = 76.8 / (click ? 536 : 404)
+      const core: Shape = { type: 'rect', x: -0.28, y: -0.052, w: 0.56, h: 0.104, rx: 0.052, fill: white }
       return [
+        { type: 'rect', x: -1, y: -h, w: 2, h: 2 * h, rx: h, fill: white, stroke: ink, strokeWidth: 0.035 },
+        { type: 'rect', x: -0.94, y: 0.045 - h, w: 1.88, h: 2 * (h - 0.045), rx: h - 0.045, fill: 'theme:500' },
         ...mirror(side => ({
           type: 'group',
-          transform: { scaleX: side, rotate: (side * Math.PI) / 2 },
-          children: [polygon(shape, 'theme:400', white, 0.046)],
+          transform: { x: side * 0.44, rotate: side * Math.PI / 2, scale: 0.39 },
+          children: [polygon(shape, 'theme:100')],
         })),
-        dot(0.215, ink),
-        dot(0.15, kind === 'drop-click' ? pollen : white),
+        ...(click ? [core] : []),
       ]
+    }
   }
 }
 
@@ -503,24 +510,13 @@ export function buildSkin() {
     const enter = skin.bind(
       `${kind}:enter`,
       {
-        tracks: drop
-          ? {
-              sway: {
-                keys: [
-                  { at: 0, value: 0 },
-                  { at: 0.25, value: 0.058 },
-                  { at: 0.75, value: -0.058 },
-                  { at: 1, value: 0 },
-                ],
-              },
-            }
-          : opening(kind),
+        tracks: drop ? {} : opening(kind),
         properties: drop
-          ? { transform: { scale: radius, rotate: track('sway') } }
+          ? { transform: { scale: radius } }
           : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },
         layers: silhouette(kind),
       },
-      drop ? { period: 1.2 } : {},
+      drop ? { period: 0 } : {},
     )
     const pose = { source: { animation: enter, sample: { from: 1, to: 1 } } }
     skin.bind(`${kind}:exit`, {
