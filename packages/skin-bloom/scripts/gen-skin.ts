@@ -305,7 +305,7 @@ function silhouette(kind: NoteKind): Shape[] {
   const shape = outlines[kind]
   const petals = (count: number, inner = false) =>
     around(count, (i) => {
-      const width = inner || (kind === 'hold' && i % 2) ? track('unfold') : track('open')
+      const late = inner || (kind === 'hold' && i % 2 === 1)
       const fill = inner ? 'theme:200' : kind === 'long-hold' ? 'theme:600' : i % 2 ? 'theme:400' : 'theme:500'
       const vein = polygon(
         [
@@ -317,7 +317,7 @@ function silhouette(kind: NoteKind): Shape[] {
       )
       return {
         type: 'group',
-        transform: { scaleX: width, scaleY: inner ? width : 1 },
+        transform: { scaleX: track(late ? 'innerWidth' : 'width'), scaleY: track(late ? 'innerReach' : 'reach') },
         children: [
           polygon(shape, fill, white, inner ? 0.052 : 0.043),
           ...(kind === 'hold' || kind.endsWith('child') ? [] : [vein]),
@@ -366,7 +366,15 @@ function silhouette(kind: NoteKind): Shape[] {
     case 'drag-child':
       return [{ type: 'group', transform: { rotate: 1.04, scaleX: 1.6 }, children: petals(2) }, dot(0.41, ink), dot(0.29, pollen)]
     case 'click-drag-child':
-      return [...around(7, () => polygon(shape, white, 'theme:600', 0.048)), dot(0.44, ink), dot(0.33, 'theme:400')]
+      return [
+        ...around(7, () => ({
+          type: 'group',
+          transform: { scaleY: track('reach') },
+          children: [polygon(shape, white, 'theme:600', 0.048)],
+        })),
+        dot(0.44, ink),
+        dot(0.33, 'theme:400'),
+      ]
     case 'flick':
       return [
         ...mirror(side => ({
@@ -376,7 +384,7 @@ function silhouette(kind: NoteKind): Shape[] {
             { type: 'group', transform: { rotate: track('wing') }, children: [polygon(shape, 'theme:400', white)] },
             {
               type: 'group',
-              transform: { rotate: 2.41, scale: 0.8 },
+              transform: { rotate: 2.41, scale: mul(0.8, track('reach')) },
               children: [polygon(shape, 'theme:600', white, 0.05)],
             },
             polygon(
@@ -452,6 +460,39 @@ const breath: SkinTrack = {
   ],
 }
 
+// Use approach fractions so the final fifth is still at every scroll speed.
+// Short, broad petals read as a bud. Extend them before unfurling the edges.
+function opening(kind: NoteKind): Record<string, SkinTrack> {
+  const unfold = (from: number, to: number, start: number, end: number): SkinTrack => ({
+    keys: [
+      { at: start, value: from },
+      { at: end, value: to, ease: { type: 'inOutSine' } },
+    ],
+  })
+  const tracks: Record<string, SkinTrack> = {
+    fade: ramp(0, 1, 0.14),
+    grow: unfold(0.86, 1, 0, 0.56),
+  }
+  if (kind === 'drag-head')
+    return { ...tracks, spread: unfold(0.72, 1.13, 0.08, 0.68) }
+
+  tracks.reach = unfold(kind === 'hold' ? 0.76 : 0.68, 1, 0.05, 0.61)
+  if (kind === 'flick')
+    return { ...tracks, wing: unfold(0.6, 1.04, 0.06, 0.7) }
+  if (kind === 'click-drag-child')
+    return tracks
+
+  tracks.width = unfold(kind === 'drag-child' ? 0.88 : 0.64, 1, 0.22, 0.74)
+  if (kind === 'click-drag-head')
+    tracks.twist = unfold(-0.25, 0, 0.08, 0.68)
+  if (kind === 'hold' || kind === 'long-hold') {
+    // Alternate sunflower rays and let the lotus open from the outside in.
+    tracks.innerReach = unfold(kind === 'hold' ? 0.68 : 0.65, 1, 0.23, 0.74)
+    tracks.innerWidth = unfold(0.57, 1, 0.34, 0.8)
+  }
+  return tracks
+}
+
 export function buildSkin() {
   const skin = new SkinBuilder('bloom', 'Bloom', {
     palette: { hue: tokens.hue, chroma: tokens.chroma, grade: tokens.grade },
@@ -473,27 +514,7 @@ export function buildSkin() {
                 ],
               },
             }
-          : {
-              fade: ramp(0, 1, 0.29),
-              unfold: {
-                keys: [
-                  { at: 0, value: 0.11 },
-                  { at: 0.38, value: 0.16 },
-                  { at: 0.97, value: 1 },
-                ],
-              },
-              twist: ramp(-0.63, 0, 0.88),
-              spread: ramp(0.28, 1.13, 0.9),
-              wing: ramp(0.45, 1.04, 0.84),
-              grow: ramp(0.52, 1, 0.88),
-              open: {
-                keys: [
-                  { at: 0, value: 0.15 },
-                  { at: 0.7, value: 0.88 },
-                  { at: 0.94, value: 1 },
-                ],
-              },
-            },
+          : opening(kind),
         properties: drop
           ? { transform: { scale: radius, rotate: track('sway') } }
           : { opacity: track('fade'), transform: { scale: { multiply: [radius, track('grow')] } } },

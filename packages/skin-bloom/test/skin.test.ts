@@ -71,3 +71,14 @@ it.each(['drop-click', 'drop-drag'] as const)('loops the %s sway without moving 
   expect(frame(0)).toBe(frame(1))
   expect(frame(0.25)).not.toBe(frame(0.75))
 })
+
+it.each(NOTE_KINDS.filter(kind => !kind.startsWith('drop')))('opens %s early and holds the final pose through judgement', (kind) => {
+  const clip = designs[kind].enter!
+  for (const direction of ['up', 'down'] as const) {
+    const ctx = createContext(kind, { direction, heading: 0.73 })
+    const frame = (t: number) => toSVGMarkup(clip.draw(t, ctx))
+    expect(frame(0.15)).not.toBe(frame(0.45))
+    expect(frame(0.45)).not.toBe(frame(0.8))
+    expect(frame(0.8)).toBe(frame(1))
+  }
+})
