@@ -332,6 +332,13 @@ describe('diagnoseSkin', () => {
     const pressDiagnosis = diagnoseSkin(press)
     expect(pressDiagnosis.errors).toEqual([])
     expect(pressDiagnosis.warnings.filter(w => w.code.startsWith('blend-add')).map(w => [w.code, w.slot, w.severity])).toEqual([['blend-add', 'hold:press', 'info']])
+
+    const loopOver = baseSkin()
+    loopOver.animations.add = { type: 'layers', layers: [{ source: { frame: 'dot' }, blend: 'add' }] }
+    loopOver.slots['hold:loopOver'] = { animation: 'add' }
+    const loopOverDiagnosis = diagnoseSkin(loopOver)
+    expect(loopOverDiagnosis.errors).toEqual([])
+    expect(loopOverDiagnosis.warnings.filter(w => w.code.startsWith('blend-add')).map(w => [w.code, w.slot, w.severity])).toEqual([['blend-add', 'hold:loopOver', 'info']])
   })
 
   it('leaves a bound <kind>:miss quiet and keeps the drop exit contract as a warning', () => {

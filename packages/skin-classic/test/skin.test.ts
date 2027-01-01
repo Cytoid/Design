@@ -11,7 +11,7 @@ import type { Clip, DrawContext, GroupNode, NoteKind, NoteSkin, SceneNode, Skin 
 import type { ClassicSkinOptions, ClassicSkinVariantId } from '@cytoid/skin-classic'
 
 import { readFileSync } from 'node:fs'
-import { compileSkin, diagnoseSkin, GRADES, hexToOklch, MAX_DRAW_DEPTH, NOTE_KINDS, noteTiming, parseSkin, TIMED_GRADES, TIMINGS, validateSkin } from '@cytoid/notes'
+import { bounds, compileSkin, diagnoseSkin, GRADES, hexToOklch, MAX_DRAW_DEPTH, NOTE_KINDS, noteTiming, parseSkin, TIMED_GRADES, TIMINGS, validateSkin } from '@cytoid/notes'
 import { CLASSIC_SKIN_VARIANTS, classicSkin, classicSkins, classicSkinVariantId, createContext, createPalette, getClassicSkinVariantSpec, holdBody, holdBodyAlpha, loadClassicSkin, longHoldBody, renderNote, resolveClassicSkinOptions, selectClassicSkin, tokens } from '@cytoid/skin-classic'
 import { describe, expect, it } from 'vitest'
 import { buildClassicSkin } from '../scripts/gen-skin'
@@ -631,6 +631,33 @@ describe('classic drag heads and children', () => {
     const rotated = root(compiled['click-drag-head'].enter!.draw(1, createContext('click-drag-head', { heading: -1.2 })))
     const other = rotated.children.filter((c): c is GroupNode => c.type === 'group')[0]!
     expect(other.transform?.rotate).toBeCloseTo(-1.2, 12)
+  })
+
+  it('click drag head active is the frozen white disc with a 0.4 R click dot', () => {
+    const activeSlot = classicSkin.slots['click-drag-head:active']!
+    expect(activeSlot.animation).not.toBe(classicSkin.slots['click-drag-head:enter']!.animation)
+    expect(activeSlot.note ?? '').not.toContain('pinned')
+    const active = compiled['click-drag-head'].active!
+    expect(active.mode).toBe('loop')
+    expect(active.duration).toBe(0)
+
+    const ctx = createContext('click-drag-head')
+    const dragCtx = createContext('drag-head')
+    const scene = active.draw(0, ctx)
+    expect(leavesOf(scene, 'poly')).toHaveLength(0)
+    const circles = leavesOf(scene, 'circle')
+    expect(circles).toHaveLength(2)
+    expect(circles.every(c => c.stroke === undefined)).toBe(true)
+    expect(circles[0]!.r).toBeCloseTo(tokens.unit * tokens.size['drag-head'] / 2, 9)
+    expect(circles[0]!.r).toBeCloseTo(43.2, 9)
+    expect(circles[0]!.fill).toBe('#FFFFFF')
+    expect(circles[1]!.r).toBeCloseTo(43.2 * C.dragHeadDotR, 9)
+    expect(circles[1]!.r).toBeCloseTo(17.28, 9)
+    expect(circles[1]!.fill).toBe(ctx.palette[400])
+    expect(circles[1]!.fill).not.toBe(dragCtx.palette[400])
+
+    const dragBounds = bounds(compiled['drag-head'].active!.draw(0, dragCtx))!
+    bounds(scene)!.forEach((v, i) => expect(v).toBeCloseTo(dragBounds[i]!, 9))
   })
 })
 

@@ -238,8 +238,26 @@ export const click: Omit<NoteDesign, 'feedback'> = {
 }
 
 /**
- * Experiment: no arrow. The head is drawn exactly like a click — only the
- * chain (child beads + path) says it is a drag start.
+ * Travelling chain indicator for `click-drag-head:active`: the settled
+ * drag-head pose (full fill + heading arrow + neutral ring) at the drag-head
+ * visual scale (0.675 unit), coloured by the click-drag-head (Click) palette.
+ */
+function dragHeadIndicator(ctx: DrawContext): SceneNode[] {
+  const dragScale = tokens.size['drag-head']
+  const R = ctx.unit * dragScale / 2
+  const W = ctx.unit * tokens.stroke.ring * Math.sqrt(dragScale)
+  const inner = R - W
+  return [
+    disk(inner + 0.5, tone(ctx.palette, 400)),
+    dragArrow(ctx, inner * 0.95, 1, 50)!,
+    edgedRing(R - W / 2, W, ringTone(ctx.palette, 50), 1, ringEdge()),
+  ]
+}
+
+/**
+ * Experiment: no arrow on the note itself. The head's travelling chain
+ * indicator (the `active` slot) is the Flat drag-head indicator at the
+ * drag-head visual scale.
  */
 export const clickDragHead: Omit<NoteDesign, 'feedback'> = {
   ...click,
@@ -252,8 +270,7 @@ export const clickDragHead: Omit<NoteDesign, 'feedback'> = {
     id: 'active',
     mode: 'loop',
     duration: 0,
-    note: 'Triggered click-drag head: the enter animation held at its hit pose (sampled at p 1, period 0).',
-    // the nested animation instance draws inside a bare group wrapper
-    draw: (_x, ctx) => ({ type: 'group', children: [click.enter!.draw(1, ctx)] }),
+    note: 'Triggered head sliding along its chain: the Flat drag-head travelling indicator at the 0.675 drag-head scale (fill, neutral ring, heading arrow) in the Click palette, frozen at period 0.',
+    draw: (_x, ctx) => group(dragHeadIndicator(ctx)),
   },
 }

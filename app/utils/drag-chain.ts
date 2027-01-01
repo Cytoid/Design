@@ -118,12 +118,11 @@ export function paintDragChain(ctx: CanvasRenderingContext2D, opts: DragChainOpt
         const a = nodes[seg]!
         const b = nodes[seg + 1]!
         const alpha = (t - hits[seg]!) / (hits[seg + 1]! - hits[seg]!)
-        const followKind: NoteKind = click ? 'drag-head' : headKind
-        const followCtx = click
-          ? { ...createContext(followKind, { ...base, heading: headingTo(a, b) }), palette: opts.palette.family('click', opts.direction) }
-          : createContext(followKind, { ...base, heading: headingTo(a, b) })
-        const scene = renderNote(followKind, { phase: 'active', t: t - hits[0]! }, followCtx, { judgement: false, skin: opts.skin })
-        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, scene, maskRadius: bodyMaskRadius(scene, followKind) }
+        // render the following head through its own kind (same as the player):
+        // click-drag-head:active owns the travelling CDrag indicator itself
+        const followCtx = createContext(headKind, { ...base, heading: headingTo(a, b) })
+        const scene = renderNote(headKind, { phase: 'active', t: t - hits[0]! }, followCtx, { judgement: false, skin: opts.skin })
+        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, scene, maskRadius: bodyMaskRadius(scene, headKind) }
       })()
     : null
 

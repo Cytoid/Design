@@ -529,6 +529,46 @@ function dragHeadClip(note: string): AnimationDraft {
   }
 }
 
+/**
+ * Travelling drag-head indicator for `click-drag-head:active`: the settled
+ * `dragHeadClip` pose (full fill + heading arrow + neutral ring) at the
+ * drag-head visual scale (`tokens.size['drag-head']` = 0.675) with the bound
+ * kind's `theme` palette (Click for click-drag-head). The geometry derives
+ * from `unit` rather than `R`/`W`/`inner`, because the slot draws in the
+ * click-drag-head 1.0× context while the indicator keeps the drag head's
+ * 0.675 diameter and √scale ring weight.
+ */
+function dragHeadIndicatorClip(note: string): AnimationDraft {
+  const dragScale = tokens.size['drag-head']
+  const headR = mul(UNIT, dragScale / 2)
+  const headW = mul(UNIT, tokens.stroke.ring * Math.sqrt(dragScale))
+  const inner = add(headR, mul(headW, -1))
+  const ringC = add(headR, mul(headW, -0.5))
+  // dragArrow passes inner·0.95 and arrowHead grows it ×1.05: s = size/2 = inner · 0.49875
+  const s = 0.49875
+  const arrow: Shape = {
+    type: 'group',
+    opacity: 1,
+    transform: { rotate: HEADING, scale: 1 },
+    children: [{
+      type: 'poly',
+      points: [{ x: n(0), y: mul(inner, -s) }, { x: mul(inner, s * 0.82), y: mul(inner, s * 0.78) }, { x: n(0), y: mul(inner, s * 0.3) }, { x: mul(inner, -s * 0.82), y: mul(inner, s * 0.78) }],
+      closed: true,
+      join: 'round',
+      fill: 'ring:50',
+      opacity: 1,
+    }],
+  }
+  return {
+    note,
+    layers: [
+      { type: 'circle', r: add(inner, 0.5), fill: 'theme:400', opacity: 1 },
+      arrow,
+      { type: 'ring', r: ringC, width: headW, stroke: 'ring:50', segments: 1, assemble: 1, edge: EDGE, opacity: 1 },
+    ],
+  }
+}
+
 /** `drag.childDraw` — solid bead + stepped silhouette edge + faint hairline. */
 function dragChildClip(note: string): AnimationDraft {
   const tracks: Record<string, Track> = {
@@ -900,7 +940,7 @@ export function buildFlatSkin(edge?: typeof EDGE): Skin {
     const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickEnterClip('Experiment: identical to click, no arrow — the chain alone marks the drag start.'))
     for (const [grade, animation] of Object.entries(clearAll(CLICK_CLEAR))) skin.bind(`click-drag-head:clear:${grade}`, animation)
     skin.bind('click-drag-head:exit', exitClip(EXIT.tap, clickDragHeadEnter))
-    skin.bind('click-drag-head:active', activeClip(clickDragHeadEnter, 'Triggered head sliding along its chain: the enter animation held at its hit pose (sampled at p 1, period 0).'), { period: 0 })
+    skin.bind('click-drag-head:active', dragHeadIndicatorClip('Triggered head sliding along its chain: the Flat drag-head travelling indicator at the 0.675 drag-head scale (fill, neutral ring, heading arrow) in the Click palette, frozen at period 0.'), { period: 0 })
     skin.bind('click-drag-head:chainLink', chainLinkAnimation(), { period: 0 })
     const dragHeadEnter = skin.bind('drag-head:enter', dragHeadClip('Fitted S-curve: small spawn, smooth growth into the +5 % peak at p 0.77, settled from p 0.87. Ring closes from 2 halves by p 0.2, arrow along the chain (rotate by heading); ring + arrow wake neutral 400 → 50 over the WAKE window. Path matters, not timing.'))
     for (const [grade, animation] of Object.entries(clearAll(DRAG_CLEAR))) skin.bind(`drag-head:clear:${grade}`, animation)
