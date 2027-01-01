@@ -1,6 +1,6 @@
 import type { SceneNode } from '@cytoid/notes'
 import { bounds, clipsOf, FAMILIES, frameIndex, GRADES, hexToOklch, NOTE_KINDS, oklch, sampleTimes, SHADES, tone, toSVG } from '@cytoid/notes'
-import { createContext, createPalette, designs, judgementClips, renderNote, tokens } from '@cytoid/skin-flat'
+import { createContext, createPalette, designs, flatSkin, judgementClips, renderNote, tokens } from '@cytoid/skin-flat'
 import { describe, expect, it } from 'vitest'
 import { clickSize, ringWidth } from './golden/reference/click'
 import { dragChildSize, dragHeadSize } from './golden/reference/drag'
@@ -89,6 +89,61 @@ describe('designs', () => {
   const halo = tokens.stroke.edge.placement === 'outside'
     ? tokens.stroke.edge.bands.reduce((s, b) => s + b.fraction, 0)
     : 0
+
+  it('click-drag-head active is the frozen drag-head indicator in the Click palette', () => {
+    const active = designs['click-drag-head'].active!
+    expect(active.mode).toBe('loop')
+    expect(active.duration).toBe(0)
+    const activeSlot = flatSkin.slots['click-drag-head:active']!
+    expect(activeSlot.animation).not.toBe(flatSkin.slots['click-drag-head:enter']!.animation)
+
+    const ctx = createContext('click-drag-head', { heading: 0.7 })
+    const dragCtx = createContext('drag-head', { heading: 0.7 })
+    const scene = active.draw(0, ctx)
+    const [bx0, by0, bx1, by1] = bounds(body(scene)!)!
+    const diameter = ctx.unit * tokens.size['drag-head']
+    expect(bx1 - bx0).toBeCloseTo(diameter, 9)
+    expect(by1 - by0).toBeCloseTo(diameter, 9)
+
+    const full = bounds(scene)!
+    const dragBounds = bounds(designs['drag-head'].enter!.draw(1, dragCtx))!
+    full.forEach((v, i) => expect(v).toBeCloseTo(dragBounds[i]!, 9))
+    expect(full[0]).toBeCloseTo(-45.881649641545295, 9)
+    expect(full[2]).toBeCloseTo(45.881649641545295, 9)
+
+    const nodes: SceneNode[] = []
+    const collect = (n: SceneNode): void => {
+      nodes.push(n)
+      if (n.type === 'group')
+        n.children.forEach(collect)
+    }
+    collect(scene)
+
+    const arrowGroup = nodes.find((n): n is Extract<SceneNode, { type: 'group' }> =>
+      n.type === 'group' && n.children.some(c => c.type === 'poly' && c.closed && c.points.length === 4))
+    expect(arrowGroup).toBeDefined()
+    expect(arrowGroup!.transform?.rotate).toBeCloseTo(0.7, 9)
+    const arrow = arrowGroup!.children.find((c): c is Extract<SceneNode, { type: 'poly' }> => c.type === 'poly')!
+    expect(arrow.closed).toBe(true)
+    expect(arrow.points).toHaveLength(4)
+    expect(arrow.fill).toBe(ctx.palette.ring)
+    expect(arrow.fill).toBe('#f6f6f6')
+
+    const filled = nodes.filter((n): n is Extract<SceneNode, { type: 'circle' }> => n.type === 'circle' && n.fill !== undefined)
+    expect(filled).toHaveLength(1)
+    expect(filled[0]!.fill).toBe(ctx.palette[400])
+    expect(filled[0]!.fill).not.toBe(dragCtx.palette[400])
+
+    const ringStrokes = nodes.filter((n): n is Extract<SceneNode, { type: 'circle' }> =>
+      n.type === 'circle' && n.stroke !== undefined && n.stroke !== tokens.edge)
+    expect(ringStrokes).toHaveLength(1)
+    expect(ringStrokes[0]!.stroke).toBe(ctx.palette.ring)
+    expect(ringStrokes[0]!.strokeWidth).toBeCloseTo(ctx.unit * tokens.stroke.ring * Math.sqrt(tokens.size['drag-head']), 9)
+    expect(ringStrokes[0]!.strokeWidth).toBeCloseTo(8.938832138484312, 9)
+    expect(ringStrokes[0]!.strokeWidth).not.toBeCloseTo(10.88, 9)
+
+    expect(toSVG(active.draw(0, ctx))).toBe(toSVG(active.draw(0.37, ctx)))
+  })
 
   it('drop notes keep the classic capsule silhouette (edge bands measured apart)', () => {
     // Classic ring sprites at the 50 %-alpha contour: Note-DropClick-Ring.png 536 × 76.8,

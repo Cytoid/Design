@@ -279,6 +279,24 @@ function dragHeadEnterClip(a: ClassicApproach): AnimationDraft {
 }
 
 /**
+ * Travelling chain indicator for `click-drag-head:active`: the settled
+ * `DragHead.prefab` silhouette (solid white disc + 0.4× centered theme dot)
+ * at the drag-head visual scale (0.675 unit). Geometry derives from `unit`
+ * because the slot draws in the click-drag-head 1.0× context; `theme:400`
+ * resolves to the Click family in that context.
+ */
+function dragHeadIndicatorClip(note: string): AnimationDraft {
+  const headR = mul(UNIT, tokens.size['drag-head'] / 2)
+  return {
+    note,
+    layers: [
+      { type: 'circle', r: headR, fill: 'ring:50' },
+      { type: 'circle', r: mul(headR, C.dragHeadDotR), fill: 'theme:400' },
+    ],
+  }
+}
+
+/**
  * `ClassicDragChildNoteRenderer` (`DragChild.prefab`):
  * `Ring.enabled = false` — pure solid `theme:400` bead at Classic's exact
  * `0.274u` visible diameter, linear scale initial_scale → 1 and opacity 0 → 1 over 0..0.5.
@@ -596,7 +614,7 @@ export function buildClassicSkin(options: ClassicSkinOptions = {}): Skin {
   bindClears('click-drag-head', tapClear)
   skin.bind('click-drag-head:exit', classicHoldExitClip(clickDragHeadEnter, 'Classic Click Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-head:miss', tapMiss)
-  skin.bind('click-drag-head:active', activeClip(clickDragHeadEnter, 'Classic Click Drag Head pinned at its anchor while the chain is active (period 0).'), { period: 0 })
+  skin.bind('click-drag-head:active', dragHeadIndicatorClip('Classic Click Drag Head travelling chain indicator: DragHead.prefab white disc + 0.4 R theme dot at the 0.675 drag-head scale (period 0).'), { period: 0 })
   skin.bind('click-drag-head:chainLink', chainLinkAnimation(), { period: 0 })
 
   // Drag Head

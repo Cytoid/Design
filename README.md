@@ -123,7 +123,7 @@ The template is authored along local +y from the source note (y 0) toward the ne
 
 ### Active drag heads
 
-`drag-head:active` and `click-drag-head:active` are optional loop slots for a triggered head while it slides along its chain (x = seconds since the trigger). The shipped skin pins them to the enter animation's hit pose with `sample: { from: 1, to: 1 }` and `period: 0`. Skins can animate the travelling head with any loop animation instead. Unbound slots render transparent; click-drag heads in the native renderer keep their pinned-anchor lifecycle (the separate chain indicator owns the chain window).
+`drag-head:active` and `click-drag-head:active` are optional loop slots for the travelling head while it slides along its chain (x = seconds since the trigger). The head itself hides on hit and rides `:exit` at its anchor when missed; the travelling chain indicator is drawn from these slots. Flat pins `drag-head:active` to the enter hit pose and draws `click-drag-head:active` as the Flat drag-head indicator (fill, ring, heading arrow) at the 0.675 drag-head scale in the Click palette; Classic binds `drag-head:active` to its settled hit pose and `click-drag-head:active` to the `DragHead.prefab` disc + dot at the same scale. Both shipped skins bind these slots with `period: 0`. Skins can animate the travelling head with any loop animation instead. Unbound slots render transparent.
 
 ### Judgement and FAST / SLOW feedback
 

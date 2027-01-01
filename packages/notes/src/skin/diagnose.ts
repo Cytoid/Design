@@ -108,7 +108,7 @@ function isFxSlot(path: string): boolean {
 
 /** Slots backed by a dedicated additive mesh in the Cytoid Skin Runtime (`FlatClearFx` + `FlatHoldNoteRenderer`). */
 function supportsAdditiveSink(path: string): boolean {
-  return isFxSlot(path) || path === 'press' || path === 'loopUnder'
+  return isFxSlot(path) || path === 'press' || path === 'loopUnder' || path === 'loopOver'
 }
 
 function collectAnimationInputs(skin: Skin): Map<string, Set<Input>> {
