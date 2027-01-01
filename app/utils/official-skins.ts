@@ -1,5 +1,7 @@
 import type { NoteSkin, Skin } from '@cytoid/notes'
-import { designs as classicDesigns, classicSkin } from '@cytoid/skin-classic'
+import type { ClassicSkinVariantId } from '@cytoid/skin-classic'
+import { compileSkin } from '@cytoid/notes'
+import { CLASSIC_SKIN_VARIANTS, classicSkins } from '@cytoid/skin-classic'
 import { designs as flatDesigns, flatSkin } from '@cytoid/skin-flat'
 
 export interface OfficialSkinDefinition {
@@ -21,6 +23,51 @@ export interface OfficialSkinDefinition {
 }
 
 /**
+ * Badge per Classic variant: which pair of Cytoid's Classic settings
+ * (`use_experimental_note_ar` × `use_experimental_note_animations`) it reproduces.
+ */
+const CLASSIC_VARIANT_BADGES: Record<ClassicSkinVariantId, string> = {
+  'classic': 'Default settings',
+  'classic-exp-ar': 'Experimental note AR',
+  'classic-legacy-anim': 'Legacy animations',
+  'classic-exp-ar-legacy-anim': 'Exp. AR · legacy anim',
+}
+
+const CLASSIC_BASE_TAGS = ['Classic', 'Vector', 'Schema v2']
+
+function classicTags(spec: (typeof CLASSIC_SKIN_VARIANTS)[number]): string[] {
+  return [
+    ...CLASSIC_BASE_TAGS,
+    ...(spec.experimentalAr ? ['Exp. AR'] : []),
+    ...(spec.experimentalAnimations ? [] : ['Legacy Anim']),
+  ]
+}
+
+function compileClassicVariants(): Record<ClassicSkinVariantId, NoteSkin> {
+  const out = {} as Record<ClassicSkinVariantId, NoteSkin>
+  for (const spec of CLASSIC_SKIN_VARIANTS)
+    out[spec.id] = compileSkin(classicSkins[spec.id])
+  return out
+}
+
+const classicCompiled = compileClassicVariants()
+
+const classicOfficialSkins: OfficialSkinDefinition[] = CLASSIC_SKIN_VARIANTS.map(spec => ({
+  id: spec.id,
+  name: spec.name,
+  tagline: spec.tagline,
+  description: spec.description,
+  author: 'Cytoid Team',
+  badge: CLASSIC_VARIANT_BADGES[spec.id],
+  tags: classicTags(spec),
+  status: 'available',
+  builtin: {
+    document: classicSkins[spec.id],
+    compiled: classicCompiled[spec.id],
+  },
+}))
+
+/**
  * Official skin registry.
  * To ship new model-generated official skins, add an entry with either
  * `builtin` (imported package) or `baseURL` (static folder under `public/skins/`).
@@ -40,18 +87,6 @@ export const OFFICIAL_SKINS: OfficialSkinDefinition[] = [
       compiled: flatDesigns,
     },
   },
-  {
-    id: 'classic',
-    name: 'Classic',
-    tagline: 'Original Cytoid sprite look, rebuilt as schema v2 vectors',
-    description: 'Cytoid’s original Classic note designs ported to schema v2 from the C# renderers, Unity prefabs, and sprite geometry: white sprite rings, theme:400 fills, dashed drag lines, and Classic-styled judgement labels.',
-    author: 'Cytoid Team',
-    badge: 'Classic',
-    tags: ['Classic', 'Vector', 'Schema v2'],
-    status: 'available',
-    builtin: {
-      document: classicSkin,
-      compiled: classicDesigns,
-    },
-  },
+  // default Classic first, then the three settings variants (`CLASSIC_SKIN_VARIANTS` order)
+  ...classicOfficialSkins,
 ]

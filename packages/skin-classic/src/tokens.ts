@@ -57,6 +57,8 @@ export const tokens = {
     holdInnerRingWidthR: 20 / 256,
     /** ClassicHoldNoteRenderer.ExperimentalHoldingScale (DOTween 0.2s). */
     holdPressScale: 0.85,
+    /** ClassicHoldNoteRenderer: uncompleted HoldLine base alpha under UseExperimentalNoteAnimations. */
+    holdLineIdleOpacity: 0.5,
     /** HoldFx.prefab: startLifetime = 0.5 s, rateOverTime = 8 (4 discs). */
     holdLoopPeriod: 0.5,
     /** ProgressRing.prefab (scale 2.8 vs Click 1.9717) & ProgressRing.png (226..255/256). */
@@ -69,9 +71,11 @@ export const tokens = {
     dragHeadDotR: 0.4,
     /** DragChild.prefab: 0.65 * 0.5 * (432/512) = 0.2742u vs size 0.375u. */
     dragChildFillR: 0.2742 / 0.375,
-    /** Chart.cs:185 / 191 default initial_scale (non-experimental AR). */
+    /** Chart.cs:185 / 191 initial_scale (default AR vs UseExperimentalNoteAr). */
     tapInitialScale: 0.4,
     dragInitialScale: 0.7,
+    experimentalTapInitialScale: 0.1,
+    experimentalDragInitialScale: 0.4,
     /** FlickRing.png & FlickFill.png (512×512) diamond geometry (48 px corner band). */
     flickFillR: 209 / 256,
     flickRingCenterR: 232 / 256,
@@ -84,11 +88,12 @@ export const tokens = {
     /**
      * ClassicFlickNoteRenderer: `localPosition.x = ±orthoSize * 0.3 = ±1.5` in
      * note-local space where `FlickRing.png` (512 px @ 512 PPU) has local radius
-     * `R_local = 0.5` → `1.5 / 0.5 = 3.0 R` (scales with the root `0.4 → 1` ramp).
+     * `R_local = 0.5` → `1.5 / 0.5 = 3.0 R` (scales with the root approach ramp).
      */
     flickArrowTravelR: 3,
-    /** Closes 0.25 s before hit on 1.2 s nominal approach. */
+    /** Closes 0.25 s before hit on 1.2 s nominal approach (1.8 s under UseExperimentalNoteAr). */
     flickArrowCloseAt: (1.2 - 0.25) / 1.2,
+    experimentalFlickArrowCloseAt: (1.8 - 0.25) / 1.8,
   },
 
   time: noteTiming,
@@ -110,7 +115,7 @@ export const tokens = {
    * Click/Hold/Flick: #35A7FF (up) / #FF5964 (down)
    * Drag/CDrag/DropDrag: #39E59E
    * LongHold: #F2C85A
-   * DropClick: #35A7FF / #FF5964
+   * DropClick: #FF5964 (up/rise) / #35A7FF (down/fall)
    */
   hue: {
     'click': { up: 247, down: 20 },
@@ -119,7 +124,7 @@ export const tokens = {
     'long-hold': { up: 88, down: 88 },
     'drag': { up: 160, down: 160 },
     'click-drag': { up: 160, down: 160 },
-    'drop-click': { up: 247, down: 20 },
+    'drop-click': { up: 20, down: 247 },
     'drop-drag': { up: 160, down: 160 },
   } satisfies Record<Family, Record<Direction, number>>,
 

@@ -18,6 +18,18 @@ async function classicDocument(): Promise<unknown> {
   return classicCache
 }
 
+/** The three Classic settings variants shipped next to the default document, read once per run. */
+const CLASSIC_VARIANT_FILES = ['classic-exp-ar.skin.json', 'classic-legacy-anim.skin.json', 'classic-exp-ar-legacy-anim.skin.json'] as const
+const classicVariantCache = new Map<string, unknown>()
+async function classicVariantDocument(file: typeof CLASSIC_VARIANT_FILES[number]): Promise<unknown> {
+  let document = classicVariantCache.get(file)
+  if (document === undefined) {
+    document = JSON.parse(await readFile(new URL(`../../skin-classic/src/${file}`, import.meta.url), 'utf8'))
+    classicVariantCache.set(file, document)
+  }
+  return document
+}
+
 /** A tiny valid document: one vector clip bound to `click:enter`. */
 function baseSkin(): Skin {
   return {
@@ -409,5 +421,19 @@ describe('diagnoseSkin: Classic skin document', () => {
 
     const reported = codes(diagnosis.warnings)
     expect(reported).not.toContain('hold-body-duration')
+  })
+
+  it.each(CLASSIC_VARIANT_FILES)('accepts the shipped %s settings variant with zero errors and zero warnings', async (file) => {
+    const diagnosis = diagnoseSkin(await classicVariantDocument(file))
+    expect(diagnosis.errors).toEqual([])
+    expect(diagnosis.valid).toBe(true)
+    expect(diagnosis.warnings.filter(w => w.severity === 'warning')).toEqual([])
+    expect(diagnosis.skin?.id).toBe(file.replace(/\.skin\.json$/, ''))
+    expect(diagnosis.stats.boundSlotCount + diagnosis.stats.unboundSlotCount).toBe(diagnosis.stats.slotCount)
+    expect(diagnosis.stats.maxDrawDepth).toBeLessThanOrEqual(MAX_DRAW_DEPTH)
+    expect(diagnosis.stats.usesImages).toBe(false)
+    expect(diagnosis.stats.usesCurvedDash).toBe(false)
+    expect(codes(diagnosis.warnings)).not.toContain('hold-body-duration')
+    expect(codes(diagnosis.warnings)).not.toContain('drop-exit-contract')
   })
 })

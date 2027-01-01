@@ -11,6 +11,7 @@ export * from './palette'
 export * from './render'
 export * from './skin'
 export * from './tokens'
+export * from './variants'
 
 const appearance = { ...bodies, ...render, createPalette, metrics: tokens }
 export const classic = appearance satisfies NoteAppearance
