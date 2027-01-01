@@ -9,12 +9,14 @@
  */
 import type { AnimationDraft, Shape } from '@cytoid/design-tools/authoring'
 import type { SkinColorBinding as Color, SkinEase as Ease, SkinGate as Gate, SkinInput as Input, Skin, SkinTime as Time, SkinTrack as Track, SkinValue as Value } from '@cytoid/notes'
+import type { ClassicSkinOptions } from '../src/variants'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { argv } from 'node:process'
 import { SkinBuilder } from '@cytoid/design-tools/authoring'
 import { compileSkin, diagnoseSkin } from '@cytoid/notes'
 import { tokens } from '../src/tokens'
+import { CLASSIC_SKIN_VARIANTS, getClassicSkinVariantSpec, resolveClassicSkinOptions } from '../src/variants'
 import { chainLinkAnimation, holdBodyAnimation, longHoldBodyAnimation } from './body-animations'
 import { bindFeedback } from './feedback-animations'
 
@@ -49,6 +51,20 @@ function classicFade(): Track {
 /** Classic linear scale ramp (`ClassicNoteRenderer.cs:157-159`): initial_scale → 1. */
 function classicScale(initialScale: number): Track {
   return keys([key(0, initialScale), key(1, 1)])
+}
+
+/**
+ * Approach-ramp geometry set by Cytoid's `use_experimental_note_ar`:
+ * `Chart.cs:185 / 191` initial_scale and the `ClassicFlickNoteRenderer.UpdateArrows`
+ * early-close point on the 1.2 s (default) vs 1.8 s (experimental) approach.
+ */
+interface ClassicApproach {
+  /** `Note.Model.initial_scale` of tap kinds (Click / Hold / LongHold / Flick / CDragHead). */
+  tapInitialScale: number
+  /** `Note.Model.initial_scale` of drag kinds (DragHead / DragChild / CDragChild). */
+  dragInitialScale: number
+  /** Normalized approach time at which the flick chevrons lock closed (0.25 s before the hit). */
+  flickArrowCloseAt: number
 }
 
 /** Diamond (45° rotated square) of vertex radius `r`. */
@@ -87,15 +103,15 @@ function classicOuterRing(): Shape {
 
 /**
  * `ClassicClickNoteRenderer` (`ClickNote.prefab`):
- * Linear opacity 0→1 over 0..0.5, linear transform scale 0.4→1, and colored
+ * Linear opacity 0→1 over 0..0.5, linear transform scale initial_scale→1, and colored
  * `NoteFill` growing linearly 0→1 inside the white `NoteRing`.
  */
-function clickEnterClip(): AnimationDraft {
+function clickEnterClip(a: ClassicApproach): AnimationDraft {
   return {
-    note: 'Classic Click: linear 0.4→1 transform scale, 0→1 fill growth inside NoteRing (40/512 white band), linear opacity ramp over p 0..0.5.',
+    note: `Classic Click: linear ${a.tapInitialScale}→1 transform scale, 0→1 fill growth inside NoteRing (40/512 white band), linear opacity ramp over p 0..0.5.`,
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.tapInitialScale),
+      scale: classicScale(a.tapInitialScale),
       fill: keys([key(0, 0), key(1, 1)]),
     },
     properties: {
@@ -118,7 +134,7 @@ function clickEnterClip(): AnimationDraft {
  * `ClassicHoldNoteRenderer` / `ClassicLongHoldNoteRenderer`:
  * Full-size `NoteFill` from p=0 (`UpdateFillScale` is a no-op) topped by the
  * iconic double concentric white `HoldNoteRing.png` (outer 216..255 + inner
- * 130..149 / 256). Linear scale 0.4→1, linear opacity 0..0.5.
+ * 130..149 / 256). Linear scale initial_scale→1, linear opacity 0..0.5.
  */
 function holdHeadLayers(): Shape[] {
   return [
@@ -128,14 +144,14 @@ function holdHeadLayers(): Shape[] {
   ]
 }
 
-function holdEnterClip(long: boolean): AnimationDraft {
+function holdEnterClip(long: boolean, a: ClassicApproach): AnimationDraft {
   return {
     note: long
-      ? 'Classic Long Hold: full theme:400 fill with double concentric white HoldNoteRing, linear 0.4→1 scale and 0..0.5 opacity.'
-      : 'Classic Hold: full theme:400 fill with double concentric white HoldNoteRing, linear 0.4→1 scale and 0..0.5 opacity.',
+      ? `Classic Long Hold: full theme:400 fill with double concentric white HoldNoteRing, linear ${a.tapInitialScale}→1 scale and 0..0.5 opacity.`
+      : `Classic Hold: full theme:400 fill with double concentric white HoldNoteRing, linear ${a.tapInitialScale}→1 scale and 0..0.5 opacity.`,
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.tapInitialScale),
+      scale: classicScale(a.tapInitialScale),
     },
     properties: {
       opacity: T('fade'),
@@ -146,10 +162,20 @@ function holdEnterClip(long: boolean): AnimationDraft {
 }
 
 /**
- * `ClassicHoldNoteRenderer.cs:6, 150-156`:
- * Pressing the hold eases the head scale 1.0 → 0.85 over 0.2 s (outQuad).
+ * `ClassicHoldNoteRenderer.cs:6, 150-156`: under `UseExperimentalNoteAnimations`
+ * pressing the hold eases the head scale 1.0 → 0.85 over 0.2 s (outQuad)
+ * (`ExperimentalHoldingScale`); without it the head simply keeps its full scale.
  */
-function holdPressClip(): AnimationDraft {
+function holdPressClip(experimentalAnimations: boolean): AnimationDraft {
+  if (!experimentalAnimations) {
+    return {
+      note: 'Classic Hold press (UseExperimentalNoteAnimations off): head keeps its full 1.0 scale while held (no ExperimentalHoldingScale shrink).',
+      properties: {
+        transform: { scale: 1 },
+      },
+      layers: holdHeadLayers(),
+    }
+  }
   return {
     note: 'Classic Hold press: head eases from 1.0 → 0.85 over 0.2 s while held (`ExperimentalHoldingScale`).',
     tracks: {
@@ -232,14 +258,14 @@ function holdProgressClip(): AnimationDraft {
  * `ClassicDragHeadNoteRenderer` (`DragHead.prefab`):
  * Solid white disc (`NoteRing` uses `NoteFill.png`) with a fixed `0.4×` colored
  * dot (`NoteFill`) on top (`Fill.sortingOrder = Ring.sortingOrder + 1`), linear
- * scale 0.7 → 1 (`Chart.cs:191`) and opacity 0 → 1 over 0..0.5.
+ * scale initial_scale → 1 (`Chart.cs:191`) and opacity 0 → 1 over 0..0.5.
  */
-function dragHeadEnterClip(): AnimationDraft {
+function dragHeadEnterClip(a: ClassicApproach): AnimationDraft {
   return {
-    note: 'Classic Drag Head (DragHead.prefab): solid white disc with 0.4× centered theme:400 dot on top, linear 0.7→1 scale.',
+    note: `Classic Drag Head (DragHead.prefab): solid white disc with 0.4× centered theme:400 dot on top, linear ${a.dragInitialScale}→1 scale.`,
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.dragInitialScale),
+      scale: classicScale(a.dragInitialScale),
     },
     properties: {
       opacity: T('fade'),
@@ -255,14 +281,14 @@ function dragHeadEnterClip(): AnimationDraft {
 /**
  * `ClassicDragChildNoteRenderer` (`DragChild.prefab`):
  * `Ring.enabled = false` — pure solid `theme:400` bead at Classic's exact
- * `0.274u` visible diameter, linear scale 0.7 → 1 and opacity 0 → 1 over 0..0.5.
+ * `0.274u` visible diameter, linear scale initial_scale → 1 and opacity 0 → 1 over 0..0.5.
  */
-function dragChildEnterClip(note: string): AnimationDraft {
+function dragChildEnterClip(note: string, a: ClassicApproach): AnimationDraft {
   return {
     note,
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.dragInitialScale),
+      scale: classicScale(a.dragInitialScale),
     },
     properties: {
       opacity: T('fade'),
@@ -279,7 +305,7 @@ function dragChildEnterClip(note: string): AnimationDraft {
  * Click-style ring + growing `theme:400` fill, topped by the centered white
  * arrowhead chevron (`CDragFill.png`) pointing along `heading`.
  */
-function clickDragHeadEnterClip(): AnimationDraft {
+function clickDragHeadEnterClip(a: ClassicApproach): AnimationDraft {
   const arrow: Shape = {
     type: 'group',
     transform: { rotate: HEADING },
@@ -300,7 +326,7 @@ function clickDragHeadEnterClip(): AnimationDraft {
     note: 'Classic Click Drag Head (CDragHead.prefab): Click ring + growing theme:400 fill + centered white CDragFill arrowhead aligned to chain heading.',
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.tapInitialScale),
+      scale: classicScale(a.tapInitialScale),
       fill: keys([key(0, 0), key(1, 1)]),
     },
     properties: {
@@ -326,7 +352,7 @@ function clickDragHeadEnterClip(): AnimationDraft {
  * Diamond outline + growing diamond fill + two opposed inner white triangles +
  * left/right chevrons sliding linearly inward and closing 0.25 s before hit.
  */
-function flickEnterClip(): AnimationDraft {
+function flickEnterClip(a: ClassicApproach): AnimationDraft {
   const arrowStroke = mul(R, C.flickArrowWidthR)
   const leftChevron: Shape = {
     type: 'poly',
@@ -376,9 +402,9 @@ function flickEnterClip(): AnimationDraft {
     note: 'Classic Flick (FlickNote.prefab): diamond FlickRing with two opposed inner white triangles, linearly growing FlickFill, and left/right chevrons sliding inward to close 0.25 s before hit.',
     tracks: {
       fade: classicFade(),
-      scale: classicScale(C.tapInitialScale),
+      scale: classicScale(a.tapInitialScale),
       fill: keys([key(0, 0), key(1, 1)]),
-      arrowSlide: keys([key(0, C.flickArrowTravelR), key(C.flickArrowCloseAt, 0), key(1, 0)]),
+      arrowSlide: keys([key(0, C.flickArrowTravelR), key(a.flickArrowCloseAt, 0), key(1, 0)]),
     },
     properties: {
       opacity: T('fade'),
@@ -523,13 +549,21 @@ function classicFxClip(opts: ClassicFxOptions): AnimationDraft {
 /* ------------------------------------------------------------------ */
 /* assembly                                                            */
 
-export function buildClassicSkin(): Skin {
+export function buildClassicSkin(options: ClassicSkinOptions = {}): Skin {
+  const { experimentalAr, experimentalAnimations } = resolveClassicSkinOptions(options)
+  const spec = getClassicSkinVariantSpec(options)
+  const approach: ClassicApproach = {
+    tapInitialScale: experimentalAr ? C.experimentalTapInitialScale : C.tapInitialScale,
+    dragInitialScale: experimentalAr ? C.experimentalDragInitialScale : C.dragInitialScale,
+    flickArrowCloseAt: experimentalAr ? C.experimentalFlickArrowCloseAt : C.flickArrowCloseAt,
+  }
+  const holdOptions = { experimentalAr, experimentalAnimations }
   const EXIT = tokens.time.exit
-  const skin = new SkinBuilder('classic', 'Classic', {
+  const skin = new SkinBuilder(spec.id, spec.name, {
     author: 'Cytoid Team',
     version: '2.0.0',
-    description: 'Original Cytoid Classic visual style ported to schema v2 from Cytoid’s C# renderers, Unity prefabs, and sprite geometry.',
-    tags: ['classic', 'vector', 'official'],
+    description: spec.description,
+    tags: [...spec.tags],
     palette: {
       chroma: tokens.chroma,
       ring: tokens.ring,
@@ -552,13 +586,13 @@ export function buildClassicSkin(): Skin {
   }
 
   // Click
-  const clickEnter = skin.bind('click:enter', clickEnterClip())
+  const clickEnter = skin.bind('click:enter', clickEnterClip(approach))
   bindClears('click', tapClear)
   skin.bind('click:exit', classicHoldExitClip(clickEnter, 'Classic Click exit: stays fixed on enter(1) until miss (no late fade).'))
   skin.bind('click:miss', tapMiss)
 
   // Click Drag Head
-  const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickDragHeadEnterClip())
+  const clickDragHeadEnter = skin.bind('click-drag-head:enter', clickDragHeadEnterClip(approach))
   bindClears('click-drag-head', tapClear)
   skin.bind('click-drag-head:exit', classicHoldExitClip(clickDragHeadEnter, 'Classic Click Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-head:miss', tapMiss)
@@ -566,7 +600,7 @@ export function buildClassicSkin(): Skin {
   skin.bind('click-drag-head:chainLink', chainLinkAnimation(), { period: 0 })
 
   // Drag Head
-  const dragHeadEnter = skin.bind('drag-head:enter', dragHeadEnterClip())
+  const dragHeadEnter = skin.bind('drag-head:enter', dragHeadEnterClip(approach))
   bindClears('drag-head', dragClear)
   skin.bind('drag-head:exit', classicHoldExitClip(dragHeadEnter, 'Classic Drag Head exit: stays fixed on enter(1) until miss.'))
   skin.bind('drag-head:miss', dragMiss)
@@ -574,41 +608,41 @@ export function buildClassicSkin(): Skin {
   skin.bind('drag-head:chainLink', chainLinkAnimation(), { period: 0 })
 
   // Drag Child & Click Drag Child
-  const dragChildEnter = skin.bind('drag-child:enter', dragChildEnterClip('Classic Drag Child (DragChild.prefab): ringless solid theme:400 bead, linear 0.7→1 scale.'))
+  const dragChildEnter = skin.bind('drag-child:enter', dragChildEnterClip(`Classic Drag Child (DragChild.prefab): ringless solid theme:400 bead, linear ${approach.dragInitialScale}→1 scale.`, approach))
   bindClears('drag-child', dragClear)
   skin.bind('drag-child:exit', classicHoldExitClip(dragChildEnter, 'Classic Drag Child exit: stays fixed on enter(1) until miss.'))
   skin.bind('drag-child:miss', dragMiss)
 
-  const clickDragChildEnter = skin.bind('click-drag-child:enter', dragChildEnterClip('Classic Click Drag Child: same ringless bead as Drag Child.'))
+  const clickDragChildEnter = skin.bind('click-drag-child:enter', dragChildEnterClip('Classic Click Drag Child: same ringless bead as Drag Child.', approach))
   bindClears('click-drag-child', dragClear)
   skin.bind('click-drag-child:exit', classicHoldExitClip(clickDragChildEnter, 'Classic Click Drag Child exit: stays fixed on enter(1) until miss.'))
   skin.bind('click-drag-child:miss', dragMiss)
 
   // Flick
-  const flickEnter = skin.bind('flick:enter', flickEnterClip())
+  const flickEnter = skin.bind('flick:enter', flickEnterClip(approach))
   bindClears('flick', flickClear)
   skin.bind('flick:exit', classicHoldExitClip(flickEnter, 'Classic Flick exit: stays fixed on settled diamond & closed arrows until miss.'))
   skin.bind('flick:miss', flickMiss)
 
   // Hold
-  const holdEnter = skin.bind('hold:enter', holdEnterClip(false))
+  const holdEnter = skin.bind('hold:enter', holdEnterClip(false, approach))
   bindClears('hold', tapClear)
   skin.bind('hold:exit', classicHoldExitClip(holdEnter, 'Classic Hold head exit: stays fixed on enter(1) until miss.'))
   skin.bind('hold:miss', tapMiss)
-  skin.bind('hold:press', holdPressClip())
+  skin.bind('hold:press', holdPressClip(experimentalAnimations))
   skin.bind('hold:loopUnder', holdLoopUnderClip(), { period: C.holdLoopPeriod })
   skin.bind('hold:progress', holdProgressClip())
-  skin.bind('hold:body', holdBodyAnimation())
+  skin.bind('hold:body', holdBodyAnimation(holdOptions))
 
   // Long Hold
-  const longHoldEnter = skin.bind('long-hold:enter', holdEnterClip(true))
+  const longHoldEnter = skin.bind('long-hold:enter', holdEnterClip(true, approach))
   bindClears('long-hold', tapClear)
   skin.bind('long-hold:exit', classicHoldExitClip(longHoldEnter, 'Classic Long Hold head exit: stays fixed on enter(1) until miss.'))
   skin.bind('long-hold:miss', tapMiss)
-  skin.bind('long-hold:press', holdPressClip())
+  skin.bind('long-hold:press', holdPressClip(experimentalAnimations))
   skin.bind('long-hold:loopUnder', holdLoopUnderClip(), { period: C.holdLoopPeriod })
   skin.bind('long-hold:progress', holdProgressClip())
-  skin.bind('long-hold:body', longHoldBodyAnimation())
+  skin.bind('long-hold:body', longHoldBodyAnimation(holdOptions))
 
   // Drop Click & Drop Drag (exit IS the miss ride per `DropNoteOffset.cs`; no `:miss` slot)
   const dropClickEnter = skin.bind('drop-click:enter', dropEnterClip(DROP_CLICK_SPEC, 'Classic Drop Click capsule (DropClickNote.prefab): white ring capsule, theme:400 fill, white inner core (period 0).'), { period: 0 })
@@ -625,17 +659,25 @@ export function buildClassicSkin(): Skin {
   return skin.build()
 }
 
-// CLI: regenerate src/classic.skin.json
+// CLI: regenerate every src/classic*.skin.json variant (`pnpm run gen-skin`)
 if (import.meta.url === `file://${argv[1]}`) {
-  const skin = buildClassicSkin()
-  compileSkin(skin)
-  const diag = diagnoseSkin(skin)
-  const hardWarnings = diag.warnings.filter(w => w.severity === 'warning')
-  if (!diag.valid || hardWarnings.length > 0) {
-    console.error('Classic skin diagnostics failed:', { errors: diag.errors, warnings: hardWarnings })
-    throw new Error('Classic skin must compile with zero errors and zero warnings')
+  // Compile and diagnose every variant before touching the disk so a broken
+  // generator never leaves a half-updated set of skins behind.
+  const generated = CLASSIC_SKIN_VARIANTS.map((spec) => {
+    const skin = buildClassicSkin(spec)
+    compileSkin(skin)
+    const diag = diagnoseSkin(skin)
+    const hardWarnings = diag.warnings.filter(w => w.severity === 'warning')
+    if (!diag.valid || diag.errors.length > 0 || hardWarnings.length > 0) {
+      console.error(`Classic skin "${spec.id}" diagnostics failed:`, { errors: diag.errors, warnings: hardWarnings })
+      throw new Error(`Classic skin "${spec.id}" must compile with zero errors and zero warnings`)
+    }
+    return { spec, skin, diag }
+  })
+  for (const { spec, skin, diag } of generated) {
+    const json = `${JSON.stringify(skin)}\n`
+    const out = resolve(import.meta.dirname, '../src', spec.fileName)
+    writeFileSync(out, json)
+    console.log(`wrote ${out} (${(json.length / 1024).toFixed(0)} kB, ${diag.stats.boundSlotCount} bound slots, maxDrawDepth=${diag.stats.maxDrawDepth})`)
   }
-  const out = resolve(import.meta.dirname, '../src/classic.skin.json')
-  writeFileSync(out, `${JSON.stringify(skin)}\n`)
-  console.log(`wrote ${out} (${(JSON.stringify(skin).length / 1024).toFixed(0)} kB, ${diag.stats.boundSlotCount} bound slots, maxDrawDepth=${diag.stats.maxDrawDepth})`)
 }

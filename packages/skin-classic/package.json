@@ -10,10 +10,17 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
-    "./skin.json": "./src/classic.skin.json"
+    "./skin.json": "./src/classic.skin.json",
+    "./classic.skin.json": "./src/classic.skin.json",
+    "./classic-exp-ar.skin.json": "./src/classic-exp-ar.skin.json",
+    "./classic-legacy-anim.skin.json": "./src/classic-legacy-anim.skin.json",
+    "./classic-exp-ar-legacy-anim.skin.json": "./src/classic-exp-ar-legacy-anim.skin.json"
   },
   "files": [
     "dist",
+    "src/classic-exp-ar-legacy-anim.skin.json",
+    "src/classic-exp-ar.skin.json",
+    "src/classic-legacy-anim.skin.json",
     "src/classic.skin.json"
   ],
   "scripts": {
